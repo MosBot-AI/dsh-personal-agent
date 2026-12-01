@@ -45,6 +45,7 @@ Notable changes are recorded here using [Keep a Changelog](https://keepachangelo
 - Page earlier inbox tasks from the Today panel with an exclusive cursor instead of stopping at the recent list.
 - Label each Today row with its project and keep keyboard focus on the newest loaded row after the final page.
 - Preselect the only available project and conversation when opening a new task.
+- Give the plugin a Personal Agent title, description and icon in the plugin inventory, in English and Chinese.
 - Stop polling the inbox while the Today panel is hidden and refresh once it becomes visible again.
 - Add a standalone Vue client demo for shared task pagination and the existing DSH mobile APIs.
 - Allow owners to opt in to a local semantic ranker for natural-language knowledge search with revision-checked source excerpts.
