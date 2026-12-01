@@ -718,6 +718,33 @@ describe('native Inbox client', () => {
     expect(rows.map(row => row.querySelector('small')?.textContent)).toEqual(['Workbench', 'Second project'])
   })
 
+  it('stops polling while the panel is hidden and refreshes when it is shown', async () => {
+    const reads: number[] = []
+    const port = vi.fn<InboxPort>(async request => {
+      if (request.type === 'snapshot') {
+        reads.push(Date.now())
+        return { ok: true, kind: 'snapshot', snapshot: snapshot() }
+      }
+      throw new Error(`Unexpected ${request.type}`)
+    })
+    vi.useFakeTimers()
+    onTestFinished(() => {
+      vi.useRealTimers()
+      delete (document as { visibilityState?: string }).visibilityState
+    })
+    const { node } = await mount(port)
+    expect(reads).toHaveLength(1)
+
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })
+    await act(async () => { vi.advanceTimersByTime(9_000) })
+    expect(reads).toHaveLength(1)
+
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' })
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); })
+    expect(reads).toHaveLength(2)
+    expect(node.textContent).toContain('Personal Agent')
+  })
+
   it('reports an unreadable snapshot instead of claiming to load', async () => {
     const port = vi.fn<InboxPort>(async request => {
       if (request.type === 'snapshot') return { ok: false, code: 'resource_unavailable' }

@@ -248,6 +248,8 @@ export function Inbox({ t, port, connection, openSession, memory: suppliedMemory
 
   const refresh = useCallback(async (background = false) => {
     const key = connection.getSnapshot()
+    // A hidden panel keeps its snapshot and stops polling until it is shown again.
+    if (background && typeof document !== 'undefined' && document.visibilityState === 'hidden') return
     if (!key.startsWith('connected:') || !mounted.current || (background && read.current)) return
     read.current?.abort()
     const controller = new AbortController()
@@ -300,7 +302,14 @@ export function Inbox({ t, port, connection, openSession, memory: suppliedMemory
     if (!connected) return
     void refresh()
     const timer = setInterval(() => { void refresh(true) }, refreshIntervalMs)
-    return () => clearInterval(timer)
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void refresh(true)
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
   }, [connected, connectionKey, memory, refresh])
 
   useEffect(() => {
