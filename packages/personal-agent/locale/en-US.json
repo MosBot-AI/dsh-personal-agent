@@ -23,6 +23,7 @@
   "mobile.revoked": "Revoked",
   "mobile.revoke": "Revoke",
   "action.refresh": "Refresh",
+  "action.backToList": "Back to list",
   "action.newProject": "New project",
   "action.newTask": "New task",
   "action.openConversation": "Open conversation",
