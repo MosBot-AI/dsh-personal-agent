@@ -3,6 +3,7 @@ import type { InboxArtifact, InboxPort, InboxRequest, InboxResponse, InboxSnapsh
 import type { MessageKey, Translate } from './copy.js'
 import { DesktopActivityCard, DesktopLaunch } from './desktop.js'
 import { ApprovalCard, requestId, TaskDetail, TaskStatus } from './task.js'
+import type { MutationOutcome, MutationOutcomeState } from './task.js'
 import { Usage } from './usage.js'
 import { MobileDevices } from './mobile-devices.js'
 import { Reminders, Routines } from './routines.js'
@@ -31,8 +32,10 @@ export interface InboxMemory {
   readonly redirect: Map<string, string>
   readonly answer: Map<string, string>
   readonly requests: Map<string, { signature: string; id: string }>
+  readonly outcomes: Map<string, MutationOutcome>
   notice?: MessageKey
 }
+
 
 export function createInboxMemory(): InboxMemory {
   return {
@@ -41,6 +44,7 @@ export function createInboxMemory(): InboxMemory {
     redirect: new Map(),
     answer: new Map(),
     requests: new Map(),
+    outcomes: new Map(),
   }
 }
 
@@ -212,6 +216,12 @@ export function Inbox({ t, port, connection, openSession, memory: suppliedMemory
   const heading = useRef<HTMLHeadingElement>(null)
   const focusDetail = useRef(false)
   const writable = connected && loadedKey === connectionKey && snapshot !== undefined
+  const outcomeFor = (key: string, version?: number): MutationOutcomeState | undefined => {
+    const record = memory.outcomes.get(key)
+    if (!record) return undefined
+    if (record.version !== undefined && version !== undefined && record.version !== version) return undefined
+    return record.state
+  }
 
   useEffect(() => {
     mounted.current = true
@@ -296,20 +306,28 @@ export function Inbox({ t, port, connection, openSession, memory: suppliedMemory
     const request = retainRequest(memory, identityKey, raw)
     const controller = new AbortController()
     mutations.current.set(key, controller)
+    const version = 'expectedVersion' in raw ? raw.expectedVersion : undefined
+    memory.outcomes.set(key, { version, state: 'pending' })
     memory.notice = undefined
     changed()
     try {
       const result = await port(request, controller.signal)
       if (controller.signal.aborted || !mounted.current) return
-      if (!result.ok) memory.notice = noticeFor(result.code)
-      else {
+      if (!result.ok) {
+        memory.notice = noticeFor(result.code)
+        memory.outcomes.set(key, { version, state: 'failed' })
+      } else {
         if (result.kind !== 'updated') throw new Error('Invalid mutation acknowledgment')
         memory.requests.delete(identityKey)
         memory.notice = 'notice.updated'
+        memory.outcomes.set(key, { version, state: 'confirmed' })
         acknowledged?.(result)
       }
     } catch {
-      if (!controller.signal.aborted && mounted.current) memory.notice = 'notice.unknown'
+      if (!controller.signal.aborted && mounted.current) {
+        memory.notice = 'notice.unknown'
+        memory.outcomes.set(key, { version, state: 'unknown' })
+      }
     } finally {
       if (mutations.current.get(key) === controller) {
         mutations.current.delete(key)
@@ -475,7 +493,8 @@ export function Inbox({ t, port, connection, openSession, memory: suppliedMemory
         </article>}
         <section className="dshpa-section" aria-labelledby="dshpa-attention">
           <h2 id="dshpa-attention">{t('today.attention')} {ready && <span>{approvals.length + questions.length}</span>}</h2>
-          {approvals.map(approval => <ApprovalCard key={approval.id} approval={approval} t={t} reviewers={snapshot?.mobileReviewers}
+          {approvals.map(approval => <ApprovalCard key={approval.id} approval={approval} t={t}
+            outcome={outcomeFor(`approval:${approval.id}`, approval.version)} reviewers={snapshot?.mobileReviewers}
             task={snapshot?.tasks.find(task => task.id === approval.taskId)}
             disabled={!writable || Boolean(snapshot?.recoveryMode) || mutations.current.has(`approval:${approval.id}`)}
             submit={request => { void mutate(`approval:${approval.id}`, request) }} viewTask={chooseTask} />)}
@@ -505,6 +524,7 @@ export function Inbox({ t, port, connection, openSession, memory: suppliedMemory
       </section>
       <section className="dshpa-detail-slot" aria-label={t('detail.heading')}>
         {task && <TaskDetail task={task} project={snapshot?.projects.find(project => project.id === task.projectId)}
+          outcome={outcomeFor(`task:${task.id}`, task.version)}
           workerConfigured={snapshot?.workerConfigured === true && !snapshot.recoveryMode} t={t} writable={writable}
           canOpenSession={writable && snapshot?.sessions.some(session => session.id === task.sessionId) === true}
           busy={mutations.current.has(`task:${task.id}`)} headingRef={heading}

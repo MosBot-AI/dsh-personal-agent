@@ -40,6 +40,7 @@ Notable changes are recorded here using [Keep a Changelog](https://keepachangelo
 
 - Preview text, Markdown, and JSON artifact content in the Today panel before downloading or accepting it.
 - Filter Today tasks by outcome or project, and offer a first-project action when no project exists yet.
+- Report pending, confirmed, refused, and unknown submission outcomes beside the approval or task action they answer.
 - Allow owners to opt in to a local semantic ranker for natural-language knowledge search with revision-checked source excerpts.
 - Prepare a dedicated packaged alpha profile and record opt-in owner trial observations and incidents locally.
 - Let paired mobile devices browse tasks beyond the recent snapshot with authenticated pagination, one page at a time.

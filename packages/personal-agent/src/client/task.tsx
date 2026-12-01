@@ -11,17 +11,32 @@ export function TaskStatus({ task, t }: { task: InboxTask; t: Translate }) {
   return <span className="dshpa-status" data-state={task.status}>{t(`task.status.${task.status}`)}</span>
 }
 
+export type MutationOutcomeState = 'pending' | 'confirmed' | 'unknown' | 'failed'
+export interface MutationOutcome { readonly version?: number; readonly state: MutationOutcomeState }
+
+const outcomeLabel = {
+  pending: 'mutation.pending', confirmed: 'mutation.confirmed', unknown: 'mutation.unknown', failed: 'mutation.failed',
+} as const
+const outcomeState = { pending: 'verifying', confirmed: 'completed', unknown: 'uncertain', failed: 'failed' } as const
+
+/** In-place feedback for one submitted action, keyed by the version it answered. */
+export function MutationStatus({ outcome, t }: { outcome?: MutationOutcomeState; t: Translate }) {
+  if (!outcome) return null
+  return <span className="dshpa-status" data-state={outcomeState[outcome]} role="status">{t(outcomeLabel[outcome])}</span>
+}
+
 interface ApprovalProps {
   readonly approval: InboxApproval
   readonly task?: InboxTask
   readonly disabled: boolean
   readonly reviewers?: readonly Pick<MobileDeviceSummary, 'deviceId' | 'label'>[]
   readonly t: Translate
+  readonly outcome?: MutationOutcomeState
   readonly submit: (request: InboxRequest) => void
   readonly viewTask: (id: string) => void
 }
 
-export function ApprovalCard({ approval, task, disabled, reviewers, t, submit, viewTask }: ApprovalProps) {
+export function ApprovalCard({ approval, task, disabled, reviewers, outcome, t, submit, viewTask }: ApprovalProps) {
   const expired = Date.parse(approval.expiresAt) <= Date.now()
   const fence = { requestId: approval.id, expectedVersion: approval.version, digest: approval.digest }
   const decide = (decision: 'approve' | 'deny') => submit({ type: 'approval', ...fence, decision })
@@ -61,6 +76,7 @@ export function ApprovalCard({ approval, task, disabled, reviewers, t, submit, v
       <button disabled={disabled || expired}>{t('approval.mobileSend')}</button>
     </form>}
     <div className="dshpa-actions">
+      <MutationStatus outcome={outcome} t={t} />
       <button type="button" className="dshpa-primary" disabled={disabled || expired || Boolean(assigned)} onClick={() => decide('approve')}>
         {t('action.approve')}
       </button>
@@ -91,6 +107,7 @@ export interface TaskDetailProps {
   readonly isDownloading: (artifactId: string) => boolean
   readonly preview: (taskId: string, artifact: InboxArtifact) => Promise<string | undefined>
   readonly isPreviewing: (artifactId: string) => boolean
+  readonly outcome?: MutationOutcomeState
 }
 
 const previewLimit = 8_000
@@ -165,6 +182,7 @@ export function TaskDetail(props: TaskDetailProps) {
       </form>}
     </aside>}
     <div className="dshpa-actions dshpa-controls">
+      <MutationStatus outcome={props.outcome} t={t} />
       {task.sessionId && <button type="button" disabled={!props.canOpenSession} onClick={() => {
         if (task.sessionId) props.openSession(task.sessionId)
       }}>{t('action.openConversation')}</button>}
