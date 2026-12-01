@@ -4,7 +4,7 @@ English | [简体中文](shared-client-api-zh.md)
 
 ## Status and authority
 
-The owner requested one REST contract for phone and desktop clients, with Hermes or DSH selectable behind that contract. DSH main includes **authenticated protocol discovery and live task pagination**. Deployed HTTPS and physical-phone acceptance remain open under [PA-022](https://github.com/MosBot-AI/dsh-personal-agent/issues/23).
+The owner requested one REST contract for phone and desktop clients, with Hermes or DSH selectable behind that contract. DSH main includes **authenticated protocol discovery and live task pagination**. Deployed HTTPS and physical-phone acceptance remain open under [PA-022](https://github.com/MosBot-AI/dsh-personal-agent/issues/23). A standalone Vue reference client in [`.demo`](../.demo/README.md) consumes the shared discovery and task routes plus the DSH mobile extension; it is a demo, not a second product client.
 
 The canonical 0.1.0 contract belongs to `MosBot-AI/hermes-superagent/contracts/personal-api`. This repository vendors its exact JSON schema, OpenAPI description, fixtures and digest manifest in `contracts/personal-api`. The source lock pins authority commit `48a930a2c01b2add9e349cbc1f0d65278066cc1c`. The pinned artifacts match the merged Hermes contract byte for byte. [Hermes PR #100](https://github.com/MosBot-AI/hermes-superagent/pull/100)
 
