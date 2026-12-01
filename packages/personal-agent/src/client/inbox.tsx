@@ -192,9 +192,13 @@ function CreateForm({ memory, snapshot, t, writable, busy, changed, createProjec
   </form>
 }
 
-function TaskRow({ task, selected, t, choose }: { task: InboxTask; selected: boolean; t: Translate; choose: () => void }) {
-  return <li><button type="button" className="dshpa-task-row" aria-current={selected ? 'true' : undefined} onClick={choose}>
-    <span>{task.outcome}</span><TaskStatus task={task} t={t} />
+function TaskRow({ task, project, selected, t, choose }:
+  { task: InboxTask; project?: string; selected: boolean; t: Translate; choose: () => void }) {
+  return <li><button type="button" className="dshpa-task-row" data-task-id={task.id}
+    aria-current={selected ? 'true' : undefined} onClick={choose}>
+    <span>{task.outcome}</span>
+    {project && <small className="dshpa-muted">{project}</small>}
+    <TaskStatus task={task} t={t} />
   </button></li>
 }
 
@@ -209,6 +213,7 @@ export function Inbox({ t, port, connection, openSession, memory: suppliedMemory
   const [extraTasks, setExtraTasks] = useState<readonly InboxTask[]>([])
   const [nextCursor, setNextCursor] = useState<string>()
   const [loadingMore, setLoadingMore] = useState(false)
+  const focusAfterLoad = useRef<string>()
   const [loadedKey, setLoadedKey] = useState<ConnectionSnapshot>()
   const [loading, setLoading] = useState(false)
   const previousConnection = useRef(connectionKey)
@@ -298,6 +303,14 @@ export function Inbox({ t, port, connection, openSession, memory: suppliedMemory
     return () => clearInterval(timer)
   }, [connected, connectionKey, memory, refresh])
 
+  useEffect(() => {
+    const id = focusAfterLoad.current
+    if (!id) return
+    focusAfterLoad.current = undefined
+    ;[...document.querySelectorAll<HTMLButtonElement>('.dshpa-task-row')]
+      .find(row => row.dataset.taskId === id)?.focus()
+  })
+
   const task = snapshot?.tasks.find(task => task.id === memory.taskId)
     ?? extraTasks.find(task => task.id === memory.taskId)
   useEffect(() => {
@@ -329,6 +342,8 @@ export function Inbox({ t, port, connection, openSession, memory: suppliedMemory
       setExtraTasks(previous => [...previous, ...result.tasks].filter(
         (task, index, tasks) => tasks.findIndex(candidate => candidate.id === task.id) === index))
       setNextCursor(result.nextCursor)
+      // The control disappears on the last page; keep keyboard focus on the newest loaded row.
+      if (result.nextCursor === undefined) focusAfterLoad.current = result.tasks.at(-1)?.id
     } catch {
       if (mounted.current) memory.notice = 'notice.unknown'
     } finally {
@@ -498,7 +513,8 @@ export function Inbox({ t, port, connection, openSession, memory: suppliedMemory
   const shownRoutine = routine.filter(matches)
   const noProjects = snapshot !== undefined && snapshot.projects.length === 0
   const taskRows = (items: readonly InboxTask[]) => <ul className="dshpa-task-list">{items.map(item =>
-    <TaskRow key={item.id} task={item} selected={task?.id === item.id} t={t} choose={() => chooseTask(item.id)} />
+    <TaskRow key={item.id} task={item} project={snapshot?.projects.find(entry => entry.id === item.projectId)?.title}
+      selected={task?.id === item.id} t={t} choose={() => chooseTask(item.id)} />
   )}</ul>
   const connectionLabel = writable ? 'connection.ready'
     : connectionKey.startsWith('disconnected:') ? 'connection.disconnected'
