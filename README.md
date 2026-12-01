@@ -99,6 +99,8 @@ pnpm exec dsh --profile dshpa-web --patch "$PWD/.dshpa/inbox.patch.yml" --host 1
 
 Open or create a native conversation, then select **Today** in the DSH sidebar. Create a project and attach tasks to the conversation. Start work explicitly, review the candidate artifact after the Worker releases, and accept the result in the inbox. Use the conversation link to return to the native transcript and composer.
 
+The panel follows the DSH theme, font size and font family, and adapts its columns to the width left by the host sidebars. Filter tasks by outcome or project. Preview text, Markdown and JSON artifacts in place before downloading or accepting them. Each approval or task action reports pending, confirmed, refused or unknown beside that action. Earlier tasks load through a cursor instead of stopping at the recent list.
+
 ### Opt in to the mobile work view
 
 Set `mobile` under `config.inbox` on the existing local Web profile.
