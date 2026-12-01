@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "license": "Apache-2.0",
+  "description": "Owner inbox for projects, tasks, approvals, artifacts and schedules tied to DSH conversations.",
   "exports": {
     ".": {
       "types": "./lib/index.d.ts",
@@ -18,9 +19,17 @@
       "types": "./lib/runtime/checkpoint-pruner.d.ts",
       "default": "./lib/runtime/checkpoint-pruner.js"
     },
-    "./client": "./lib/client.js"
+    "./client": "./lib/client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
   },
-  "files": ["lib", "locale", "prompts", "cordis.patch.yml"],
+  "files": [
+    "lib",
+    "locale",
+    "prompts",
+    "cordis.patch.yml",
+    "icon.svg"
+  ],
   "engines": {
     "node": ">=24.9.0",
     "dsh": ">=0.2.2-rc.1 <0.3.0"
