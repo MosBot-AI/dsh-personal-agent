@@ -201,6 +201,7 @@ export function Inbox({ t, port, connection, openSession, memory: suppliedMemory
   const connectionKey = useSyncExternalStore(connection.subscribe, connection.getSnapshot, initialConnection)
   const connected = connectionKey.startsWith('connected:')
   const [snapshot, setSnapshot] = useState<InboxSnapshot>()
+  const [filter, setFilter] = useState('')
   const [loadedKey, setLoadedKey] = useState<ConnectionSnapshot>()
   const [loading, setLoading] = useState(false)
   const previousConnection = useRef(connectionKey)
@@ -422,6 +423,13 @@ export function Inbox({ t, port, connection, openSession, memory: suppliedMemory
   const hasResult = (task: InboxTask) => task.verifiedAt !== undefined || task.artifacts.length > 0
   const results = snapshot?.tasks.filter(hasResult) ?? []
   const routine = snapshot?.tasks.filter(task => !attentionIds.has(task.id) && !hasResult(task)) ?? []
+  const query = filter.trim().toLocaleLowerCase()
+  const projectOf = (task: InboxTask) => snapshot?.projects.find(project => project.id === task.projectId)?.title ?? ''
+  const matches = (task: InboxTask) => !query
+    || task.outcome.toLocaleLowerCase().includes(query) || projectOf(task).toLocaleLowerCase().includes(query)
+  const shownResults = results.filter(matches)
+  const shownRoutine = routine.filter(matches)
+  const noProjects = snapshot !== undefined && snapshot.projects.length === 0
   const taskRows = (items: readonly InboxTask[]) => <ul className="dshpa-task-list">{items.map(item =>
     <TaskRow key={item.id} task={item} selected={task?.id === item.id} t={t} choose={() => chooseTask(item.id)} />
   )}</ul>
@@ -455,6 +463,16 @@ export function Inbox({ t, port, connection, openSession, memory: suppliedMemory
     {memory.notice && <p className="dshpa-banner" role="status">{t(memory.notice)}</p>}
     <div className="dshpa-columns">
       <section className="dshpa-today">
+        {ready && snapshot && snapshot.projects.length > 0 && <input className="dshpa-filter" type="search" value={filter}
+          aria-label={t('today.filter')} placeholder={t('today.filterPlaceholder')}
+          onChange={event => setFilter(event.currentTarget.value)} />}
+        {noProjects && <article className="dshpa-card dshpa-attention">
+          <h3>{t('today.getStarted')}</h3>
+          <p className="dshpa-muted">{t('today.getStartedBody')}</p>
+          <div className="dshpa-actions">
+            <button type="button" onClick={() => { memory.form = 'project'; changed() }}>{t('action.newProject')}</button>
+          </div>
+        </article>}
         <section className="dshpa-section" aria-labelledby="dshpa-attention">
           <h2 id="dshpa-attention">{t('today.attention')} {ready && <span>{approvals.length + questions.length}</span>}</h2>
           {approvals.map(approval => <ApprovalCard key={approval.id} approval={approval} t={t} reviewers={snapshot?.mobileReviewers}
@@ -471,16 +489,18 @@ export function Inbox({ t, port, connection, openSession, memory: suppliedMemory
           {!approvals.length && !questions.length && ready && <p className="dshpa-muted">{t('today.clear')}</p>}
         </section>
         <section className="dshpa-section" aria-labelledby="dshpa-results">
-          <h2 id="dshpa-results">{t('today.results')} {ready && <span>{results.length}</span>}</h2>
-          {!ready ? placeholder : results.length ? taskRows(results) : <p className="dshpa-muted">{t('today.noResults')}</p>}
+          <h2 id="dshpa-results">{t('today.results')} {ready && <span>{shownResults.length}</span>}</h2>
+          {!ready ? placeholder : shownResults.length ? taskRows(shownResults)
+            : <p className="dshpa-muted">{query && results.length ? t('today.noMatch') : t('today.noResults')}</p>}
         </section>
         {snapshot?.schedules && <Reminders items={snapshot.schedules.reminders} t={t} />}
         {writable && snapshot?.proactiveNotices?.map(notice => <article key={notice.id} className="dshpa-card">
           <h3>{t('suggestions.notice')}</h3><p>{notice.summary}</p>
         </article>)}
         <section className="dshpa-section" aria-labelledby="dshpa-other">
-          <h2 id="dshpa-other">{t('today.routine')} {ready && <span>{routine.length}</span>}</h2>
-          {!ready ? placeholder : routine.length ? taskRows(routine) : <p className="dshpa-muted">{t('today.noTasks')}</p>}
+          <h2 id="dshpa-other">{t('today.routine')} {ready && <span>{shownRoutine.length}</span>}</h2>
+          {!ready ? placeholder : shownRoutine.length ? taskRows(shownRoutine)
+            : <p className="dshpa-muted">{query && routine.length ? t('today.noMatch') : t('today.noTasks')}</p>}
         </section>
       </section>
       <section className="dshpa-detail-slot" aria-label={t('detail.heading')}>

@@ -646,6 +646,31 @@ describe('native Inbox client', () => {
     expect(node.textContent).toContain('Verified result')
   })
 
+  it('filters tasks by outcome and guides the first project', async () => {
+    const alpha = task('alpha', { outcome: 'Draft the launch note' })
+    const beta = task('beta', { outcome: 'Review the budget' })
+    let current = snapshot({ tasks: [alpha, beta] })
+    const port = vi.fn<InboxPort>(async request => {
+      if (request.type === 'snapshot') return { ok: true, kind: 'snapshot', snapshot: current }
+      throw new Error(`Unexpected ${request.type}`)
+    })
+    const { node } = await mount(port)
+    const filter = node.querySelector<HTMLInputElement>('.dshpa-filter')!
+    expect(filter.getAttribute('aria-label')).toBe('Search tasks')
+    await fill(filter, 'budget')
+    expect([...node.querySelectorAll('.dshpa-task-row')].map(row => row.firstElementChild?.textContent)).toEqual(['Review the budget'])
+    await fill(filter, 'missing')
+    expect(node.textContent).toContain('No task matches this search.')
+    expect(node.querySelectorAll('.dshpa-task-row')).toHaveLength(0)
+
+    current = snapshot({ projects: [], sessions: [session], tasks: [] })
+    await click(node.querySelector<HTMLButtonElement>('.dshpa-header-actions button')!)
+    expect(node.textContent).toContain('Start with a project')
+    expect(node.querySelector('.dshpa-filter')).toBeNull()
+    await click(button(node, 'New project'))
+    expect(node.textContent).toContain('Project name')
+  })
+
   it('previews candidate text in place and keeps the selected detail ahead of management modules', async () => {
     const artifact = { id: 'brief', mediaType: 'text/markdown', version: 1 }
     const candidate = task('candidate', { status: 'verifying', artifacts: [artifact], canAccept: true })
