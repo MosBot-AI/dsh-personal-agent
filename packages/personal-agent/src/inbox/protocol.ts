@@ -164,6 +164,7 @@ type RoutineDraft = {
 
 export interface InboxSnapshot {
   readonly workerConfigured: boolean
+  readonly tasksCursor?: string
   readonly mobileConfigured?: boolean
   readonly mobileReviewers?: readonly Pick<MobileDeviceSummary, 'deviceId' | 'label'>[]
   readonly desktopTargets?: readonly DesktopTarget[]
@@ -191,6 +192,7 @@ type MemoryRevision = { recordId: string; expectedRevision: number }
 export type InboxRequest =
   | SkillRequestInput
   | { type: 'snapshot' }
+  | { type: 'tasks_page'; cursor: string }
   | { type: 'mobile_devices' }
   | { type: 'mobile_pair'; label: string }
   | { type: 'mobile_revoke'; deviceId: string }
@@ -251,6 +253,7 @@ export type InboxRequest =
 export type InboxResponse =
   | SkillResponse
   | { ok: true; kind: 'snapshot'; snapshot: InboxSnapshot }
+  | { ok: true; kind: 'tasks_page'; tasks: readonly InboxTask[]; nextCursor?: string }
   | { ok: true; kind: 'mobile_devices'; available: boolean; devices: readonly MobileDeviceSummary[] }
   | { ok: true; kind: 'mobile_pair'; pairingCode: string; expiresAt: string; origin: string }
   | { ok: true; kind: 'updated'; taskId?: string; projectId?: string }

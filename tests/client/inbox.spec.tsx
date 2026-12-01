@@ -646,6 +646,29 @@ describe('native Inbox client', () => {
     expect(node.textContent).toContain('Verified result')
   })
 
+  it('loads later task pages and appends them to the lists', async () => {
+    const recent = task('recent', { outcome: 'Recent work' })
+    const older = task('older', { outcome: 'Older work' })
+    const port = vi.fn<InboxPort>(async request => {
+      if (request.type === 'snapshot') {
+        return { ok: true, kind: 'snapshot', snapshot: snapshot({ tasks: [recent], tasksCursor: 'cursor-1' }) }
+      }
+      if (request.type === 'tasks_page') {
+        expect(request.cursor).toBe('cursor-1')
+        return { ok: true, kind: 'tasks_page', tasks: [older] }
+      }
+      throw new Error(`Unexpected ${request.type}`)
+    })
+    const { node } = await mount(port)
+    expect([...node.querySelectorAll('.dshpa-task-row')].map(row => row.firstElementChild?.textContent))
+      .toEqual(['Recent work'])
+    await click(button(node, 'Load more'))
+    expect(port.mock.calls.map(([request]) => request)).toContainEqual({ type: 'tasks_page', cursor: 'cursor-1' })
+    expect([...node.querySelectorAll('.dshpa-task-row')].map(row => row.firstElementChild?.textContent))
+      .toEqual(['Older work', 'Recent work'])
+    expect([...node.querySelectorAll('button')].some(element => element.textContent === 'Load more')).toBe(false)
+  })
+
   it('filters tasks by outcome and guides the first project', async () => {
     const alpha = task('alpha', { outcome: 'Draft the launch note' })
     const beta = task('beta', { outcome: 'Review the budget' })

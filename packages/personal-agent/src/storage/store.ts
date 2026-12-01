@@ -102,6 +102,11 @@ import { sqliteCode, StorageError, transaction } from './schema.js'
 const MAX_BYTES = 1024 * 1024
 const MAX_INTENTS = 64
 const INBOX_LIMIT = 64
+export interface InboxWorkCursor {
+  readonly bucket: number
+  readonly updatedAt: string
+  readonly rowid: number
+}
 const CONTEXT_BINDING_LIMIT = 16
 const intentsSchema = z.strictObject({
   sourceEvent: sourceEventSchema.optional(),
@@ -668,17 +673,42 @@ class WorkStore {
   }
 
   listInboxWork(scope: Scope): WorkState[] {
-    return this.access(db => db.prepare(`
-      SELECT t.record AS task, a.record AS attempt FROM tasks t
-      LEFT JOIN attempts a ON a.id = t.attempt_id AND a.task_id = t.id
-      WHERE t.owner_id = ? AND t.profile_id = ? AND t.conversation_id IS NOT NULL
-      ORDER BY CASE
-        WHEN (t.record ->> '$.status') IN ('waiting_input', 'waiting_approval', 'blocked', 'reconciliation_required') THEN 0
-        WHEN (t.record ->> '$.status') = 'completed' THEN 1
-        ELSE 2
-      END, (t.record ->> '$.updatedAt') DESC, t.rowid DESC
-      LIMIT ?
-    `).all(scope.ownerId, scope.profileId, INBOX_LIMIT).map(row => this.decodeWork(row)))
+    return this.listInboxWorkPage(scope).states
+  }
+
+  /** One inbox page in the same order the unfiltered list uses; the cursor is exclusive. */
+  listInboxWorkPage(scope: Scope, after?: InboxWorkCursor, limit = INBOX_LIMIT): { states: WorkState[]; next?: InboxWorkCursor } {
+    return this.access(db => {
+      const rows = db.prepare(`
+        SELECT task, attempt, bucket, updatedAt, rowid FROM (
+          SELECT t.record AS task, a.record AS attempt, t.rowid AS rowid,
+            CASE
+              WHEN (t.record ->> '$.status') IN ('waiting_input', 'waiting_approval', 'blocked', 'reconciliation_required') THEN 0
+              WHEN (t.record ->> '$.status') = 'completed' THEN 1
+              ELSE 2
+            END AS bucket,
+            (t.record ->> '$.updatedAt') AS updatedAt
+          FROM tasks t
+          LEFT JOIN attempts a ON a.id = t.attempt_id AND a.task_id = t.id
+          WHERE t.owner_id = :ownerId AND t.profile_id = :profileId AND t.conversation_id IS NOT NULL
+        )
+        WHERE :bucket IS NULL OR bucket > :bucket
+          OR (bucket = :bucket AND (updatedAt < :updatedAt OR (updatedAt = :updatedAt AND rowid < :rowid)))
+        ORDER BY bucket, updatedAt DESC, rowid DESC
+        LIMIT :limit
+      `).all({
+        ownerId: scope.ownerId, profileId: scope.profileId, limit: limit + 1,
+        bucket: after?.bucket ?? null, updatedAt: after?.updatedAt ?? null, rowid: after?.rowid ?? null,
+      }) as Record<string, unknown>[]
+      const page = rows.slice(0, limit)
+      const last = page.at(-1)
+      return {
+        states: page.map(row => this.decodeWork(row)),
+        ...(rows.length > limit && last
+          ? { next: { bucket: Number(last.bucket), updatedAt: String(last.updatedAt), rowid: Number(last.rowid) } }
+          : {}),
+      }
+    })
   }
 
   listInboxDeliveries(ref: WorkRef) {

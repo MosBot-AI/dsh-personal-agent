@@ -38,6 +38,7 @@
   "action.preview": "预览",
   "action.acceptResult": "接受产出",
   "action.saving": "正在提交…",
+  "action.loadMore": "加载更多",
   "form.projectTitle": "项目名称",
   "form.projectPurpose": "项目用途",
   "form.createProject": "创建项目",
