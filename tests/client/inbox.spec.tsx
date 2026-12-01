@@ -683,6 +683,25 @@ describe('native Inbox client', () => {
     expect(node.textContent).not.toContain('Select a task to inspect its exact state.')
   })
 
+  it('preselects the only project and conversation when opening a new task', async () => {
+    const created: InboxRequest[] = []
+    const port = vi.fn<InboxPort>(async request => {
+      if (request.type === 'snapshot') return { ok: true, kind: 'snapshot', snapshot: snapshot() }
+      if (request.type === 'create_task') {
+        created.push(request)
+        return { ok: true, kind: 'updated', taskId: 'created-task' }
+      }
+      throw new Error(`Unexpected ${request.type}`)
+    })
+    const { node } = await mount(port)
+    await click(button(node, 'New task'))
+    expect(field(node, 'Project').value).toBe(project.id)
+    expect(field(node, 'Conversation').value).toBe(session.id)
+    await fill(field(node, 'Requested outcome'), 'Prepare the exact brief.')
+    await click(button(node, 'Create task'))
+    expect(created).toEqual([expect.objectContaining({ type: 'create_task', projectId: project.id, sessionId: session.id })])
+  })
+
   it('labels each task row with its project', async () => {
     const other = { id: 'second-project', title: 'Second project', purpose: 'Other work.' }
     const port = vi.fn<InboxPort>(async request => {

@@ -610,7 +610,18 @@ export function Inbox({ t, port, connection, openSession, memory: suppliedMemory
         <div className="dshpa-actions dshpa-create-actions">
           {(['project', 'task'] as const).map(form => <button key={form} type="button"
             aria-expanded={memory.form === form} onClick={() => {
-              memory.form = memory.form === form ? undefined : form
+              const opening = memory.form !== form
+              memory.form = opening ? form : undefined
+              if (opening && form === 'task' && snapshot) {
+                // One available choice needs no extra decision; an unavailable draft is replaced.
+                const { projects, sessions } = snapshot
+                if (!projects.some(project => project.id === memory.task.projectId) && projects.length === 1) {
+                  memory.task.projectId = projects[0]!.id
+                }
+                if (!sessions.some(session => session.id === memory.task.sessionId) && sessions.length === 1) {
+                  memory.task.sessionId = sessions[0]!.id
+                }
+              }
               changed()
             }}>{t(form === 'project' ? 'action.newProject' : 'action.newTask')}</button>)}
         </div>
