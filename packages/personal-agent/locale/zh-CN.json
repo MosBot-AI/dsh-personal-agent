@@ -64,7 +64,7 @@
   "today.approval": "待审批",
   "today.showTask": "查看任务",
   "today.filter": "搜索任务",
-  "today.filterPlaceholder": "按任务结果筛选",
+  "today.filterPlaceholder": "按任务结果或项目筛选",
   "today.noMatch": "没有匹配的任务。",
   "today.getStarted": "先建一个项目",
   "today.getStartedBody": "创建项目后，把任务关联到一个 DSH 会话。",

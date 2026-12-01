@@ -164,7 +164,9 @@ function isInboxResponse(value: unknown): value is InboxResponse {
   if (value.ok !== true) return false
   if (value.kind === 'tasks_page') {
     const cursor = (raw: unknown) => raw === undefined || (typeof raw === 'string' && raw.length <= 96)
-    return Array.isArray(value.tasks) && value.tasks.length <= 64 && cursor(value.nextCursor)
+    const task = (raw: unknown) => isRecord(raw) && typeof raw.id === 'string' && typeof raw.outcome === 'string'
+      && Array.isArray(raw.artifacts) && Array.isArray(raw.deliveries) && typeof raw.projectId === 'string'
+    return Array.isArray(value.tasks) && value.tasks.length <= 64 && value.tasks.every(task) && cursor(value.nextCursor)
   }
   if (value.kind === 'updated') {
     return (value.taskId === undefined || typeof value.taskId === 'string')

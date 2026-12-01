@@ -48,6 +48,7 @@ html[data-platform="darwin"] .dshpa-inbox { padding-top: calc(28px + var(--dsh-f
 .dshpa-connection[data-ready="true"], .dshpa-status:is([data-state="accepted"],[data-state="completed"],[data-state="delivered"],[data-state="read"]) { color: var(--dshpa-success); }
 .dshpa-banner, .dshpa-inbox > .dshpa-card { margin-top: 12px; }
 .dshpa-banner { padding: 8px 12px; border-radius: var(--dsw-radius-sm, 8px); background: var(--dshpa-layer); color: var(--dshpa-muted); }
+.dshpa-columns.dshpa-pending { margin-top: 24px; }
 .dshpa-columns {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -104,7 +105,7 @@ html[data-platform="darwin"] .dshpa-inbox { padding-top: calc(28px + var(--dsh-f
   overflow-wrap: anywhere;
 }
 .dshpa-inbox button:disabled { cursor: default; opacity: .55; }
-.dshpa-inbox :is(a,button,input,select,textarea,summary):focus-visible {
+.dshpa-inbox :is(a,button,input,select,textarea,summary,.dshpa-artifact-preview):focus-visible {
   outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dshpa-accent));
   outline-offset: 2px;
 }

@@ -232,7 +232,8 @@ export function TaskDetail(props: TaskDetailProps) {
         {preview && task.artifacts.some(artifact => artifact.id === preview.id) && <>
           {preview.kind === 'loading' && <p className="dshpa-muted" role="status">{t('connection.loading')}</p>}
           {preview.kind === 'unavailable' && <p className="dshpa-muted" role="status">{t('detail.previewUnavailable')}</p>}
-          {preview.kind === 'text' && <pre className="dshpa-artifact-preview" aria-label={`${t('action.preview')} ${preview.id}`}>{preview.text}</pre>}
+          {preview.kind === 'text' && <pre className="dshpa-artifact-preview" role="region" tabIndex={0}
+            aria-label={`${t('action.preview')} ${preview.id}`}>{preview.text}</pre>}
           {preview.kind === 'text' && preview.truncated && <p className="dshpa-muted">{t('detail.previewTruncated')}</p>}
         </>}
       </>}

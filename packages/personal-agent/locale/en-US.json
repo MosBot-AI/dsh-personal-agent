@@ -64,7 +64,7 @@
   "today.approval": "Approval",
   "today.showTask": "View task",
   "today.filter": "Search tasks",
-  "today.filterPlaceholder": "Filter by outcome",
+  "today.filterPlaceholder": "Filter by outcome or project",
   "today.noMatch": "No task matches this search.",
   "today.getStarted": "Start with a project",
   "today.getStartedBody": "Create a project, then attach a task to a DSH conversation.",
