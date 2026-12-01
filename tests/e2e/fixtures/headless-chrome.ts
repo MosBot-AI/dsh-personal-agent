@@ -10,11 +10,13 @@ interface Reply {
   error?: unknown
 }
 
-const startupTimeoutMs = 10_000
+const startupTimeoutMs = 15_000
 const commandTimeoutMs = 8_000
-const recoveryHandshakeTimeoutMs = 8_000
+const recoveryHandshakeTimeoutMs = 12_000
+const recoveryAttempts = 2
+const retryBackoffMs = 1_000
 const shutdownGraceMs = 2_000
-export const chromeStartupRetryAllowanceMs = recoveryHandshakeTimeoutMs + 2 * shutdownGraceMs
+export const chromeStartupRetryAllowanceMs = recoveryAttempts * (recoveryHandshakeTimeoutMs + 2 * shutdownGraceMs + retryBackoffMs)
 
 class ChromeStartupTimeout extends Error {}
 
@@ -147,15 +149,21 @@ export async function openHeadlessChrome(executable: string, profile: string, ce
   let browser = launchChrome(executable, profile, pin, startupTimeoutMs)
   let testFinished = false
   onTestFinished(() => { testFinished = true })
-  try {
-    await browser.call('Browser.getVersion')
-  } catch (error) {
-    if (!(error instanceof ChromeStartupTimeout)) throw error
-    process.stderr.write(`Initial Chrome startup attempt: ${error.message}\n`)
-    await browser.dispose()
-    if (testFinished) throw error
-    browser = launchChrome(executable, `${profile}-retry-${randomUUID()}`, pin, recoveryHandshakeTimeoutMs)
-    await browser.call('Browser.getVersion')
+  // A loaded runner can need longer than one handshake to answer, so retry on a
+  // fresh disposable profile instead of failing the flow on the first stall.
+  const timeouts = [startupTimeoutMs, ...Array<number>(recoveryAttempts).fill(recoveryHandshakeTimeoutMs)]
+  for (let attempt = 0; attempt < timeouts.length; attempt += 1) {
+    try {
+      await browser.call('Browser.getVersion')
+      break
+    } catch (error) {
+      if (!(error instanceof ChromeStartupTimeout)) throw error
+      process.stderr.write(`Chrome startup attempt ${attempt + 1} of ${timeouts.length}: ${error.message}\n`)
+      await browser.dispose()
+      if (testFinished || attempt + 1 === timeouts.length) throw error
+      await new Promise(resolve => setTimeout(resolve, retryBackoffMs))
+      browser = launchChrome(executable, `${profile}-retry-${randomUUID()}`, pin, timeouts[attempt + 1]!)
+    }
   }
   const { call } = browser
   const { targetId } = await call<{ targetId: string }>('Target.createTarget', { url: 'about:blank' })
