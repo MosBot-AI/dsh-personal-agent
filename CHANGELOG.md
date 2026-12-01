@@ -8,6 +8,7 @@ Notable changes are recorded here using [Keep a Changelog](https://keepachangelo
 
 ### Fixed
 
+- Retry a stalled headless Chrome startup twice on a fresh disposable profile before failing the mobile flow, so a loaded CI runner does not decide the result.
 - Keep the bundle inert until a profile configures its inbox, so launchers and test probes that mount the inbox themselves keep ownership of its route.
 - Distinguish a pending or unreadable snapshot from genuinely empty work in the Today panel, and label the results list as covering candidates as well as verified results.
 - Recover mobile pairing after an interrupted response by checking the browser's current session and allowing a new code when needed.
