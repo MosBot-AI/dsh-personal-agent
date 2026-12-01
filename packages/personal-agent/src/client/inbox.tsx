@@ -336,7 +336,7 @@ export function Inbox({ t, port, connection, openSession, memory: suppliedMemory
     const request = retainRequest(memory, identityKey, raw)
     const controller = new AbortController()
     mutations.current.set(key, controller)
-    const version = 'expectedVersion' in raw ? raw.expectedVersion : undefined
+    const version = 'expectedVersion' in raw && typeof raw.expectedVersion === 'number' ? raw.expectedVersion : undefined
     memory.outcomes.set(key, { version, state: 'pending' })
     memory.notice = undefined
     changed()
