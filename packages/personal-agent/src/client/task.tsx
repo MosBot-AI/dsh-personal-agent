@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, RefObject } from 'react'
 import type { InboxApproval, InboxArtifact, InboxProject, InboxRequest, InboxTask, MobileDeviceSummary } from '../inbox/protocol.js'
 import { formatTime, type Translate } from './copy.js'
@@ -88,10 +89,37 @@ export interface TaskDetailProps {
   readonly openSession: (id: string) => void
   readonly download: (taskId: string, artifact: InboxArtifact) => void
   readonly isDownloading: (artifactId: string) => boolean
+  readonly preview: (taskId: string, artifact: InboxArtifact) => Promise<string | undefined>
+  readonly isPreviewing: (artifactId: string) => boolean
 }
+
+const previewLimit = 8_000
+
+function isPreviewable(mediaType: string): boolean {
+  return mediaType.startsWith('text/') || /(json|markdown|yaml|xml)/iu.test(mediaType)
+}
+
+type PreviewState =
+  | { readonly id: string; readonly kind: 'loading' }
+  | { readonly id: string; readonly kind: 'text'; readonly text: string; readonly truncated: boolean }
+  | { readonly id: string; readonly kind: 'unavailable' }
 
 export function TaskDetail(props: TaskDetailProps) {
   const { task, project, t } = props
+  const [preview, setPreview] = useState<PreviewState>()
+  const previewSequence = useRef(0)
+  useEffect(() => () => { previewSequence.current += 1 }, [])
+
+  async function loadPreview(artifact: InboxArtifact) {
+    if (!props.writable || props.isPreviewing(artifact.id)) return
+    const sequence = ++previewSequence.current
+    setPreview({ id: artifact.id, kind: 'loading' })
+    const text = await props.preview(task.id, artifact)
+    if (previewSequence.current !== sequence) return
+    setPreview(text === undefined ? { id: artifact.id, kind: 'unavailable' }
+      : { id: artifact.id, kind: 'text', text: text.slice(0, previewLimit), truncated: text.length > previewLimit })
+  }
+
   const control = { taskId: task.id, expectedVersion: task.version }
   const disabled = !props.writable || props.busy
   const stopped = terminal.has(task.status)
@@ -174,10 +202,21 @@ export function TaskDetail(props: TaskDetailProps) {
         <h4>{t('detail.artifacts')}</h4>
         <ul className="dshpa-artifacts">{task.artifacts.map(artifact => <li key={artifact.id}>
           <div><strong>{artifact.id}</strong><small>{artifact.mediaType} · {t('detail.version')} {artifact.version}</small></div>
-          <button type="button" disabled={!props.writable || props.isDownloading(artifact.id)}
-            aria-label={`${t('action.download')} ${artifact.id}`}
-            onClick={() => props.download(task.id, artifact)}>{t('action.download')}</button>
+          <div className="dshpa-actions">
+            {isPreviewable(artifact.mediaType) && <button type="button" disabled={!props.writable || props.isPreviewing(artifact.id)}
+              aria-label={`${t('action.preview')} ${artifact.id}`}
+              onClick={() => { void loadPreview(artifact) }}>{t('action.preview')}</button>}
+            <button type="button" disabled={!props.writable || props.isDownloading(artifact.id)}
+              aria-label={`${t('action.download')} ${artifact.id}`}
+              onClick={() => props.download(task.id, artifact)}>{t('action.download')}</button>
+          </div>
         </li>)}</ul>
+        {preview && task.artifacts.some(artifact => artifact.id === preview.id) && <>
+          {preview.kind === 'loading' && <p className="dshpa-muted" role="status">{t('connection.loading')}</p>}
+          {preview.kind === 'unavailable' && <p className="dshpa-muted" role="status">{t('detail.previewUnavailable')}</p>}
+          {preview.kind === 'text' && <pre className="dshpa-artifact-preview" aria-label={`${t('action.preview')} ${preview.id}`}>{preview.text}</pre>}
+          {preview.kind === 'text' && preview.truncated && <p className="dshpa-muted">{t('detail.previewTruncated')}</p>}
+        </>}
       </>}
       {task.deliveries.length > 0 && <>
         <h4>{t('detail.deliveries')}</h4>

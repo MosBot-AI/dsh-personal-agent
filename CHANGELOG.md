@@ -8,6 +8,7 @@ Notable changes are recorded here using [Keep a Changelog](https://keepachangelo
 
 ### Fixed
 
+- Distinguish a pending or unreadable snapshot from genuinely empty work in the Today panel, and label the results list as covering candidates as well as verified results.
 - Recover mobile pairing after an interrupted response by checking the browser's current session and allowing a new code when needed.
 - Keep assigned mobile approvals visible and refreshable when their tasks fall outside the recent inbox work list.
 - Find local document candidates for natural questions in English, Chinese, and mixed language when keyword search returns no results.
@@ -37,6 +38,7 @@ Notable changes are recorded here using [Keep a Changelog](https://keepachangelo
 
 ### Added
 
+- Preview text, Markdown, and JSON artifact content in the Today panel before downloading or accepting it.
 - Allow owners to opt in to a local semantic ranker for natural-language knowledge search with revision-checked source excerpts.
 - Prepare a dedicated packaged alpha profile and record opt-in owner trial observations and incidents locally.
 - Let paired mobile devices browse tasks beyond the recent snapshot with authenticated pagination, one page at a time.
@@ -87,6 +89,9 @@ Notable changes are recorded here using [Keep a Changelog](https://keepachangelo
 
 ### Changed
 
+- Set the bundle's minimum declared DSH version to `0.2.2-rc.1` and configure the local inbox by default; newer runtime compatibility still requires verification.
+- Place the selected task detail ahead of management modules and show its title first in the Today workflow.
+- Align the native Today panel with DSH theme colors, typography, and controls, and adapt its columns to the space left by the host sidebars.
 - Make isolated Linux mobile browser checks independent of the desktop keyring and cover pairing, device and approval expiry plus review recall.
 
 - Add WorkStore migration support for scoped mobile device credentials. Restoring an older backup clears mobile pairing codes and credentials.

@@ -371,6 +371,28 @@ export function Inbox({ t, port, connection, openSession, memory: suppliedMemory
     changed()
   }
 
+  async function readArtifact(taskId: string, artifact: InboxArtifact): Promise<string | undefined> {
+    const key = `preview:${artifact.id}`
+    if (!writable || connection.getSnapshot() !== connectionKey || mutations.current.has(key)) return undefined
+    const controller = new AbortController()
+    mutations.current.set(key, controller)
+    changed()
+    try {
+      const result = await port({ type: 'artifact', taskId, artifactId: artifact.id }, controller.signal)
+      if (controller.signal.aborted || !mounted.current) return undefined
+      if (!result.ok || result.kind !== 'artifact' || result.artifact.id !== artifact.id
+        || result.artifact.version !== artifact.version || typeof result.artifact.text !== 'string') return undefined
+      return result.artifact.text
+    } catch {
+      return undefined
+    } finally {
+      if (mutations.current.get(key) === controller) {
+        mutations.current.delete(key)
+        if (mounted.current) changed()
+      }
+    }
+  }
+
   async function download(taskId: string, artifact: InboxArtifact) {
     const key = `artifact:${artifact.id}`
     if (!writable || connection.getSnapshot() !== connectionKey || mutations.current.has(key)) return
@@ -406,6 +428,10 @@ export function Inbox({ t, port, connection, openSession, memory: suppliedMemory
   const connectionLabel = writable ? 'connection.ready'
     : connectionKey.startsWith('disconnected:') ? 'connection.disconnected'
       : !connected ? 'connection.connecting' : loading ? 'connection.loading' : 'connection.unknown'
+  const ready = snapshot !== undefined
+  const placeholder = <p className="dshpa-muted" role="status">
+    {t(!connected ? 'connection.disconnected' : loading || loadedKey === undefined ? 'today.loading' : 'today.unavailable')}
+  </p>
 
   return <div className="dshpa-inbox" aria-label={t('app.title')}>
     <header className="dshpa-header">
@@ -430,7 +456,7 @@ export function Inbox({ t, port, connection, openSession, memory: suppliedMemory
     <div className="dshpa-columns">
       <section className="dshpa-today">
         <section className="dshpa-section" aria-labelledby="dshpa-attention">
-          <h2 id="dshpa-attention">{t('today.attention')} <span>{approvals.length + questions.length}</span></h2>
+          <h2 id="dshpa-attention">{t('today.attention')} {ready && <span>{approvals.length + questions.length}</span>}</h2>
           {approvals.map(approval => <ApprovalCard key={approval.id} approval={approval} t={t} reviewers={snapshot?.mobileReviewers}
             task={snapshot?.tasks.find(task => task.id === approval.taskId)}
             disabled={!writable || Boolean(snapshot?.recoveryMode) || mutations.current.has(`approval:${approval.id}`)}
@@ -441,20 +467,34 @@ export function Inbox({ t, port, connection, openSession, memory: suppliedMemory
             <p>{question.wait?.prompt}</p>
             <button type="button" onClick={() => chooseTask(question.id)}>{t('today.showTask')}</button>
           </article>)}
-          {!approvals.length && !questions.length && <p className="dshpa-muted">{t('today.clear')}</p>}
+          {!ready && placeholder}
+          {!approvals.length && !questions.length && ready && <p className="dshpa-muted">{t('today.clear')}</p>}
         </section>
         <section className="dshpa-section" aria-labelledby="dshpa-results">
-          <h2 id="dshpa-results">{t('today.results')} <span>{results.length}</span></h2>
-          {results.length ? taskRows(results) : <p className="dshpa-muted">{t('today.noResults')}</p>}
+          <h2 id="dshpa-results">{t('today.results')} {ready && <span>{results.length}</span>}</h2>
+          {!ready ? placeholder : results.length ? taskRows(results) : <p className="dshpa-muted">{t('today.noResults')}</p>}
         </section>
         {snapshot?.schedules && <Reminders items={snapshot.schedules.reminders} t={t} />}
         {writable && snapshot?.proactiveNotices?.map(notice => <article key={notice.id} className="dshpa-card">
           <h3>{t('suggestions.notice')}</h3><p>{notice.summary}</p>
         </article>)}
         <section className="dshpa-section" aria-labelledby="dshpa-other">
-          <h2 id="dshpa-other">{t('today.routine')} <span>{routine.length}</span></h2>
-          {routine.length ? taskRows(routine) : <p className="dshpa-muted">{t('today.noTasks')}</p>}
+          <h2 id="dshpa-other">{t('today.routine')} {ready && <span>{routine.length}</span>}</h2>
+          {!ready ? placeholder : routine.length ? taskRows(routine) : <p className="dshpa-muted">{t('today.noTasks')}</p>}
         </section>
+      </section>
+      <section className="dshpa-detail-slot" aria-label={t('detail.heading')}>
+        {task && <TaskDetail task={task} project={snapshot?.projects.find(project => project.id === task.projectId)}
+          workerConfigured={snapshot?.workerConfigured === true && !snapshot.recoveryMode} t={t} writable={writable}
+          canOpenSession={writable && snapshot?.sessions.some(session => session.id === task.sessionId) === true}
+          busy={mutations.current.has(`task:${task.id}`)} headingRef={heading}
+          redirectDraft={memory.redirect.get(task.id) ?? ''} answerDraft={memory.answer.get(task.id) ?? ''}
+          onRedirectDraft={text => { memory.redirect.set(task.id, text); changed() }}
+          onAnswerDraft={text => { memory.answer.set(task.id, text); changed() }}
+          submit={submitTask} openSession={id => { void open(id) }} download={(id, artifact) => { void download(id, artifact) }}
+          isDownloading={id => mutations.current.has(`artifact:${id}`)}
+          preview={(id, artifact) => readArtifact(id, artifact)}
+          isPreviewing={id => mutations.current.has(`preview:${id}`)} />}
       </section>
       <div className="dshpa-work">
         <div className="dshpa-actions dshpa-create-actions">
@@ -499,18 +539,9 @@ export function Inbox({ t, port, connection, openSession, memory: suppliedMemory
           targets={snapshot.desktopTargets} activities={snapshot.desktopActivities ?? []}
           disabled={!writable || Boolean(snapshot.recoveryMode) || !snapshot.workerConfigured || mutations.current.has(`task:${task.id}`)}
           submit={submitTask} />}
-        {task ? <TaskDetail task={task} project={snapshot?.projects.find(project => project.id === task.projectId)}
-          workerConfigured={snapshot?.workerConfigured === true && !snapshot.recoveryMode} t={t} writable={writable}
-          canOpenSession={writable && snapshot?.sessions.some(session => session.id === task.sessionId) === true}
-          busy={mutations.current.has(`task:${task.id}`)} headingRef={heading}
-          redirectDraft={memory.redirect.get(task.id) ?? ''} answerDraft={memory.answer.get(task.id) ?? ''}
-          onRedirectDraft={text => { memory.redirect.set(task.id, text); changed() }}
-          onAnswerDraft={text => { memory.answer.set(task.id, text); changed() }}
-          submit={submitTask} openSession={id => { void open(id) }} download={(id, artifact) => { void download(id, artifact) }}
-          isDownloading={id => mutations.current.has(`artifact:${id}`)} />
-          : <section className="dshpa-detail dshpa-empty">
-            <h2>{t('detail.heading')}</h2><p className="dshpa-muted">{t('detail.noSelection')}</p>
-          </section>}
+        {!task && <section className="dshpa-detail dshpa-empty">
+          <h2>{t('detail.heading')}</h2><p className="dshpa-muted">{t('detail.noSelection')}</p>
+        </section>}
       </div>
     </div>
   </div>

@@ -646,6 +646,31 @@ describe('native Inbox client', () => {
     expect(node.textContent).toContain('Verified result')
   })
 
+  it('previews candidate text in place and keeps the selected detail ahead of management modules', async () => {
+    const artifact = { id: 'brief', mediaType: 'text/markdown', version: 1 }
+    const candidate = task('candidate', { status: 'verifying', artifacts: [artifact], canAccept: true })
+    const port = vi.fn<InboxPort>(async request => {
+      if (request.type === 'snapshot') return { ok: true, kind: 'snapshot', snapshot: snapshot({ tasks: [candidate] }) }
+      if (request.type === 'artifact') return {
+        ok: true, kind: 'artifact', artifact: { ...artifact, text: '# Brief\nBody.' },
+      }
+      throw new Error(`Unexpected ${request.type}`)
+    })
+    const { node, save } = await mount(port)
+    await click(taskButton(node, candidate.outcome))
+    await click(button(node, 'Preview brief'))
+    expect(port.mock.calls.map(([request]) => request)).toContainEqual({
+      type: 'artifact', taskId: candidate.id, artifactId: artifact.id,
+    })
+    expect(node.querySelector('.dshpa-artifact-preview')?.textContent).toBe('# Brief\nBody.')
+    expect(save).not.toHaveBeenCalled()
+    expect(node.textContent).toContain('Candidate result')
+    const columns = node.querySelector('.dshpa-columns')!
+    expect([...columns.children].map(child => child.className)).toEqual(['dshpa-today', 'dshpa-detail-slot', 'dshpa-work'])
+    expect(node.querySelector('.dshpa-detail-slot .dshpa-detail')).not.toBeNull()
+    expect(node.querySelector('.dshpa-work .dshpa-detail')).toBeNull()
+  })
+
   it('reviews the exact skill revision and displays generated Markdown as literal text', async () => {
     const skillId = 'd0b056d3-cbaf-4f92-9eca-731396c64bc9'
     const digest = 'a'.repeat(64)
