@@ -45,7 +45,7 @@ afterEach(() => {
   spawn.mockReset()
 })
 
-it('retries startup once in a fresh profile after the old process and pipes close', async () => {
+it('retries startup in a fresh profile after the old process and pipes close', async () => {
   vi.useFakeTimers()
   const warn = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
   const first = fakeChrome({ delayClose: true })
@@ -55,7 +55,7 @@ it('retries startup once in a fresh profile after the old process and pipes clos
     'Target.attachToTarget': { result: { sessionId: 'fixture-session' } },
   } })
   const pending = open()
-  await vi.advanceTimersByTimeAsync(10_000)
+  await vi.advanceTimersByTimeAsync(15_000)
   expect(first.child.kill).toHaveBeenCalledExactlyOnceWith('SIGTERM')
   expect(first.input.destroyed && first.output.destroyed).toBe(true)
   expect(spawn).toHaveBeenCalledTimes(1)
@@ -63,6 +63,7 @@ it('retries startup once in a fresh profile after the old process and pipes clos
   await vi.advanceTimersByTimeAsync(0)
   expect(spawn).toHaveBeenCalledTimes(1)
   first.child.emit('close')
+  await vi.advanceTimersByTimeAsync(1_000)
   await pending
   expect(spawn).toHaveBeenCalledTimes(2)
   const profileArg = (index: number) => (spawn.mock.calls[index]?.[1] as string[])
@@ -71,22 +72,28 @@ it('retries startup once in a fresh profile after the old process and pipes clos
   expect(profileArg(1)).toMatch(/^--user-data-dir=private-profile-marker-retry-[a-f0-9-]+$/)
   expect(first.methods).toEqual(['Browser.getVersion'])
   expect(second.methods).toEqual(['Browser.getVersion', 'Target.createTarget', 'Target.attachToTarget'])
-  expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/Initial Chrome startup attempt: .*first reply none/))
+  expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/Chrome startup attempt 1 of 3: .*first reply none/))
   expect(warn.mock.calls[0]?.[0]).not.toContain('private-profile-marker')
 })
 
-it('reports persistent handshake stalls without a third attempt', async () => {
+it('reports persistent handshake stalls after both recovery attempts', async () => {
   vi.useFakeTimers()
   const warn = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
   const first = fakeChrome()
   const second = fakeChrome()
+  const third = fakeChrome()
   const rejection = expect(open()).rejects.toThrow(/startup \(Browser\.getVersion\): Timed out waiting for a reply/)
-  await vi.advanceTimersByTimeAsync(18_000)
+  await vi.advanceTimersByTimeAsync(15_000)
+  await vi.advanceTimersByTimeAsync(1_000)
+  await vi.advanceTimersByTimeAsync(12_000)
+  await vi.advanceTimersByTimeAsync(1_000)
+  await vi.advanceTimersByTimeAsync(12_000)
   await rejection
-  expect(spawn).toHaveBeenCalledTimes(2)
+  expect(spawn).toHaveBeenCalledTimes(3)
   expect(first.methods).toEqual(['Browser.getVersion'])
   expect(second.methods).toEqual(['Browser.getVersion'])
-  expect(warn).toHaveBeenCalledTimes(1)
+  expect(third.methods).toEqual(['Browser.getVersion'])
+  expect(warn).toHaveBeenCalledTimes(3)
 })
 
 it('fails without restarting when the first process does not close after termination', async () => {
@@ -94,7 +101,7 @@ it('fails without restarting when the first process does not close after termina
   vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
   const first = fakeChrome({ delayClose: true })
   const rejection = expect(open()).rejects.toThrow('Chrome process and pipes did not close after termination')
-  await vi.advanceTimersByTimeAsync(14_000)
+  await vi.advanceTimersByTimeAsync(19_000)
   await rejection
   expect(spawn).toHaveBeenCalledTimes(1)
   expect(first.child.kill.mock.calls).toEqual([['SIGTERM'], ['SIGKILL']])
