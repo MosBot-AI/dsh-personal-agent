@@ -45,6 +45,7 @@ Notable changes are recorded here using [Keep a Changelog](https://keepachangelo
 - Report pending, confirmed, refused, and unknown submission outcomes beside the approval or task action they answer.
 - Page earlier inbox tasks from the Today panel with an exclusive cursor instead of stopping at the recent list.
 - Label each Today row with its project and keep keyboard focus on the newest loaded row after the final page.
+- Return from a task detail to its list row, restoring keyboard focus to that row.
 - Preselect the only available project and conversation when opening a new task.
 - Give the plugin a Personal Agent title, description and icon in the plugin inventory, in English and Chinese.
 - Stop polling the inbox while the Today panel is hidden and refresh once it becomes visible again.

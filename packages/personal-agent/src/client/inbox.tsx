@@ -602,6 +602,14 @@ export function Inbox({ t, port, connection, openSession, memory: suppliedMemory
         </button>}
       </section>
       <section className="dshpa-detail-slot" aria-label={t('detail.heading')}>
+        {task && <div className="dshpa-actions">
+          <button type="button" onClick={() => {
+            // Return to the list and hand focus back to the row that was open.
+            focusAfterLoad.current = task.id
+            memory.taskId = undefined
+            changed()
+          }}>{t('action.backToList')}</button>
+        </div>}
         {task && <TaskDetail task={task} project={snapshot?.projects.find(project => project.id === task.projectId)}
           outcome={outcomeFor(`task:${task.id}`, task.version)}
           workerConfigured={snapshot?.workerConfigured === true && !snapshot.recoveryMode} t={t} writable={writable}

@@ -683,6 +683,21 @@ describe('native Inbox client', () => {
     expect(node.textContent).not.toContain('Select a task to inspect its exact state.')
   })
 
+  it('returns from a task detail to its row and restores focus', async () => {
+    const work = task('work', { outcome: 'Inspect the build' })
+    const port = vi.fn<InboxPort>(async request => {
+      if (request.type === 'snapshot') return { ok: true, kind: 'snapshot', snapshot: snapshot({ tasks: [work] }) }
+      throw new Error(`Unexpected ${request.type}`)
+    })
+    const { node } = await mount(port)
+    await click(taskButton(node, 'Inspect the build'))
+    expect(node.querySelector('.dshpa-detail-slot h2')?.textContent).toBe('Inspect the build')
+    await click(button(node, 'Back to list'))
+    expect(node.querySelector('.dshpa-detail-slot h2')).toBeNull()
+    expect(node.textContent).toContain('Select a task to inspect its status and available actions.')
+    expect(document.activeElement?.textContent).toContain('Inspect the build')
+  })
+
   it('preselects the only project and conversation when opening a new task', async () => {
     const created: InboxRequest[] = []
     const port = vi.fn<InboxPort>(async request => {

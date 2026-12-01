@@ -23,6 +23,7 @@
   "mobile.revoked": "已撤销",
   "mobile.revoke": "撤销",
   "action.refresh": "刷新",
+  "action.backToList": "返回列表",
   "action.newProject": "新建项目",
   "action.newTask": "新建任务",
   "action.openConversation": "打开会话",
