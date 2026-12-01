@@ -72,6 +72,7 @@ html[data-platform="darwin"] .dshpa-inbox { padding-top: calc(28px + var(--dsh-f
   .dshpa-header-actions { justify-content: start; }
 }
 .dshpa-today, .dshpa-work, .dshpa-detail, .dshpa-detail-slot { display: grid; align-content: start; min-width: 0; gap: 16px; }
+.dshpa-filter { width: 100%; }
 .dshpa-section { display: grid; min-width: 0; gap: 10px; padding-bottom: 16px; border-bottom: 1px solid var(--dshpa-line); }
 .dshpa-section h2 { display: flex; align-items: center; gap: 8px; }
 .dshpa-section h2 > span { background: var(--dshpa-layer); color: var(--dshpa-muted); font-size: .8em; line-height: 1; padding: 4px 6px; border-radius: var(--dsw-radius-md, 12px); corner-shape: round; }
