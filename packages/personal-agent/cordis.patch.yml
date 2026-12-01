@@ -1,11 +1,3 @@
 - insert:
     - id: dshpa
       name: '@mosbot-ai/dshpa'
-      config:
-        inbox:
-          storageDirectory: !!js dshHomePath('dshpa-inbox')
-          workRoot: !!js dshHomePath('dshpa-work')
-          worker:
-            provider: opencode-go
-            model: deepseek-v4.1-flash
-            concurrency: 2
