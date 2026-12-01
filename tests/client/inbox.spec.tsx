@@ -646,11 +646,13 @@ describe('native Inbox client', () => {
     expect(node.textContent).toContain('Verified result')
   })
 
-  it('loads later task pages and appends them to the lists', async () => {
+  it('keeps loaded task pages across refreshes and opens earlier tasks', async () => {
     const recent = task('recent', { outcome: 'Recent work' })
     const older = task('older', { outcome: 'Older work' })
+    let refreshed = 0
     const port = vi.fn<InboxPort>(async request => {
       if (request.type === 'snapshot') {
+        refreshed += 1
         return { ok: true, kind: 'snapshot', snapshot: snapshot({ tasks: [recent], tasksCursor: 'cursor-1' }) }
       }
       if (request.type === 'tasks_page') {
@@ -664,9 +666,54 @@ describe('native Inbox client', () => {
       .toEqual(['Recent work'])
     await click(button(node, 'Load more'))
     expect(port.mock.calls.map(([request]) => request)).toContainEqual({ type: 'tasks_page', cursor: 'cursor-1' })
-    expect([...node.querySelectorAll('.dshpa-task-row')].map(row => row.firstElementChild?.textContent))
-      .toEqual(['Older work', 'Recent work'])
+    const rows = () => [...node.querySelectorAll('.dshpa-task-row')].map(row => row.firstElementChild?.textContent)
+    expect(rows()).toEqual(['Recent work', 'Older work'])
     expect([...node.querySelectorAll('button')].some(element => element.textContent === 'Load more')).toBe(false)
+
+    const before = refreshed
+    await click(node.querySelector<HTMLButtonElement>('.dshpa-header-actions button')!)
+    expect(refreshed).toBe(before + 1)
+    expect(rows()).toEqual(['Recent work', 'Older work'])
+
+    await click(taskButton(node, 'Older work'))
+    expect(node.querySelector('.dshpa-detail-slot h2')?.textContent).toBe('Older work')
+    expect(node.textContent).not.toContain('Select a task to inspect its exact state.')
+  })
+
+  it('reports an unreadable snapshot instead of claiming to load', async () => {
+    const port = vi.fn<InboxPort>(async request => {
+      if (request.type === 'snapshot') return { ok: false, code: 'resource_unavailable' }
+      throw new Error(`Unexpected ${request.type}`)
+    })
+    const { node } = await mount(port)
+    expect(node.textContent).toContain('Your work could not be read. Try again shortly.')
+    expect(node.textContent).not.toContain('Reading your work…')
+  })
+
+  it('settles an interrupted submission as unknown instead of pending', async () => {
+    const waiting = task('waiting', { status: 'waiting_approval' })
+    const approval = {
+      id: 'approval-2', taskId: waiting.id, version: 5, digest: 'a'.repeat(64), expiresAt: '2099-11-07T08:00:00.000Z',
+      kind: 'publish', accountId: 'scoped-account', resourceRef: 'resource-1', recipient: 'exact-recipient',
+      dataScope: ['approved-summary'], preview: 'Publish the verified summary.',
+    }
+    const port = vi.fn<InboxPort>(async (request, signal) => {
+      if (request.type === 'snapshot') {
+        return { ok: true, kind: 'snapshot', snapshot: snapshot({ tasks: [waiting], approvals: [approval] }) }
+      }
+      if (request.type === 'approval') {
+        return new Promise<InboxResponse>((_, reject) => {
+          signal?.addEventListener('abort', () => reject(new Error('aborted')))
+        })
+      }
+      throw new Error(`Unexpected ${request.type}`)
+    })
+    const { node, carrier } = await mount(port)
+    await click(button(node, 'Approve exact action'))
+    expect(node.textContent).toContain('Submitting…')
+    await act(async () => carrier.change('disconnected:2'))
+    expect(node.textContent).toContain('Check the current status')
+    expect(node.textContent).not.toContain('Submitting…')
   })
 
   it('filters tasks by outcome and guides the first project', async () => {

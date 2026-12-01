@@ -704,8 +704,9 @@ class WorkStore {
       const last = page.at(-1)
       return {
         states: page.map(row => this.decodeWork(row)),
-        ...(rows.length > limit && last
-          ? { next: { bucket: Number(last.bucket), updatedAt: String(last.updatedAt), rowid: Number(last.rowid) } }
+        // A row without a canonical update instant cannot anchor an exclusive cursor.
+        ...(rows.length > limit && last && typeof last.updatedAt === 'string'
+          ? { next: { bucket: Number(last.bucket), updatedAt: last.updatedAt, rowid: Number(last.rowid) } }
           : {}),
       }
     })

@@ -253,8 +253,14 @@ export function Inbox({ t, port, connection, openSession, memory: suppliedMemory
       if (controller.signal.aborted || !mounted.current || connection.getSnapshot() !== key) return
       if (!result.ok || result.kind !== 'snapshot') throw new Error('Snapshot unavailable')
       setSnapshot(result.snapshot)
-      setExtraTasks([])
-      setNextCursor(result.snapshot.tasksCursor)
+      // Keep appended pages across polling refreshes; clear them only when the
+      // first page reports no further pages or the connection changed.
+      if (result.snapshot.tasksCursor === undefined) {
+        setExtraTasks([])
+        setNextCursor(undefined)
+      } else {
+        setNextCursor(cursor => cursor ?? result.snapshot.tasksCursor)
+      }
       setLoadedKey(key)
     } catch {
       if (!controller.signal.aborted && mounted.current) setLoadedKey(undefined)
@@ -273,10 +279,12 @@ export function Inbox({ t, port, connection, openSession, memory: suppliedMemory
       read.current?.abort()
       read.current = undefined
       setLoading(false)
+      setExtraTasks([])
+      setNextCursor(undefined)
       let interrupted = false
       for (const [key, controller] of mutations.current) {
         controller.abort()
-        if (!key.startsWith('artifact:')) interrupted = true
+        if (!key.startsWith('artifact:') && !key.startsWith('preview:')) interrupted = true
       }
       mutations.current.clear()
       if (interrupted) {
@@ -291,6 +299,7 @@ export function Inbox({ t, port, connection, openSession, memory: suppliedMemory
   }, [connected, connectionKey, memory, refresh])
 
   const task = snapshot?.tasks.find(task => task.id === memory.taskId)
+    ?? extraTasks.find(task => task.id === memory.taskId)
   useEffect(() => {
     if (focusDetail.current && task) {
       focusDetail.current = false
@@ -342,7 +351,14 @@ export function Inbox({ t, port, connection, openSession, memory: suppliedMemory
     changed()
     try {
       const result = await port(request, controller.signal)
-      if (controller.signal.aborted || !mounted.current) return
+      if (controller.signal.aborted || !mounted.current) {
+        // An interrupted request has no confirmed outcome; never leave it pending.
+        if (mounted.current) {
+          memory.outcomes.set(key, { version, state: 'unknown' })
+          changed()
+        }
+        return
+      }
       if (!result.ok) {
         memory.notice = noticeFor(result.code)
         memory.outcomes.set(key, { version, state: 'failed' })
@@ -354,9 +370,10 @@ export function Inbox({ t, port, connection, openSession, memory: suppliedMemory
         acknowledged?.(result)
       }
     } catch {
-      if (!controller.signal.aborted && mounted.current) {
-        memory.notice = 'notice.unknown'
+      if (mounted.current) {
+        if (!controller.signal.aborted) memory.notice = 'notice.unknown'
         memory.outcomes.set(key, { version, state: 'unknown' })
+        changed()
       }
     } finally {
       if (mutations.current.get(key) === controller) {
@@ -469,7 +486,7 @@ export function Inbox({ t, port, connection, openSession, memory: suppliedMemory
   const approvals = snapshot?.approvals ?? []
   const attentionIds = new Set([...questions.map(task => task.id), ...approvals.map(approval => approval.taskId)])
   const hasResult = (task: InboxTask) => task.verifiedAt !== undefined || task.artifacts.length > 0
-  const allTasks = [...extraTasks, ...(snapshot?.tasks ?? [])].filter(
+  const allTasks = [...(snapshot?.tasks ?? []), ...extraTasks].filter(
     (task, index, tasks) => tasks.findIndex(candidate => candidate.id === task.id) === index)
   const results = allTasks.filter(hasResult)
   const routine = allTasks.filter(task => !attentionIds.has(task.id) && !hasResult(task))
@@ -487,9 +504,11 @@ export function Inbox({ t, port, connection, openSession, memory: suppliedMemory
     : connectionKey.startsWith('disconnected:') ? 'connection.disconnected'
       : !connected ? 'connection.connecting' : loading ? 'connection.loading' : 'connection.unknown'
   const ready = snapshot !== undefined
-  const placeholder = <p className="dshpa-muted" role="status">
-    {t(!connected ? 'connection.disconnected' : loading || loadedKey === undefined ? 'today.loading' : 'today.unavailable')}
-  </p>
+  // A failed read leaves no snapshot and stops loading, so it must not claim to still load.
+  const placeholderLabel = !connected
+    ? (connectionKey.startsWith('disconnected:') ? 'connection.disconnected' : 'connection.connecting')
+    : loading ? 'today.loading' : 'today.unavailable'
+  const placeholder = <p className="dshpa-muted" role="status">{t(placeholderLabel)}</p>
 
   return <div className="dshpa-inbox" aria-label={t('app.title')}>
     <header className="dshpa-header">
@@ -511,12 +530,13 @@ export function Inbox({ t, port, connection, openSession, memory: suppliedMemory
       disabled={!writable || Boolean(snapshot.recoveryMode) || mutations.current.has(`desktop-control:${activity.leaseId}`)}
       submit={request => { void mutate(`desktop-control:${activity.leaseId}`, request) }} viewTask={chooseTask} />)}
     {memory.notice && <p className="dshpa-banner" role="status">{t(memory.notice)}</p>}
+    {!ready && <div className="dshpa-columns dshpa-pending">{placeholder}</div>}
     <div className="dshpa-columns">
       <section className="dshpa-today">
         {ready && snapshot && snapshot.projects.length > 0 && <input className="dshpa-filter" type="search" value={filter}
           aria-label={t('today.filter')} placeholder={t('today.filterPlaceholder')}
           onChange={event => setFilter(event.currentTarget.value)} />}
-        {noProjects && <article className="dshpa-card dshpa-attention">
+        {noProjects && <article className="dshpa-card">
           <h3>{t('today.getStarted')}</h3>
           <p className="dshpa-muted">{t('today.getStartedBody')}</p>
           <div className="dshpa-actions">
@@ -536,12 +556,11 @@ export function Inbox({ t, port, connection, openSession, memory: suppliedMemory
             <p>{question.wait?.prompt}</p>
             <button type="button" onClick={() => chooseTask(question.id)}>{t('today.showTask')}</button>
           </article>)}
-          {!ready && placeholder}
-          {!approvals.length && !questions.length && ready && <p className="dshpa-muted">{t('today.clear')}</p>}
+          {ready && !approvals.length && !questions.length && <p className="dshpa-muted">{t('today.clear')}</p>}
         </section>
         <section className="dshpa-section" aria-labelledby="dshpa-results">
           <h2 id="dshpa-results">{t('today.results')} {ready && <span>{shownResults.length}</span>}</h2>
-          {!ready ? placeholder : shownResults.length ? taskRows(shownResults)
+          {!ready ? null : shownResults.length ? taskRows(shownResults)
             : <p className="dshpa-muted">{query && results.length ? t('today.noMatch') : t('today.noResults')}</p>}
         </section>
         {snapshot?.schedules && <Reminders items={snapshot.schedules.reminders} t={t} />}
@@ -550,7 +569,7 @@ export function Inbox({ t, port, connection, openSession, memory: suppliedMemory
         </article>)}
         <section className="dshpa-section" aria-labelledby="dshpa-other">
           <h2 id="dshpa-other">{t('today.routine')} {ready && <span>{shownRoutine.length}</span>}</h2>
-          {!ready ? placeholder : shownRoutine.length ? taskRows(shownRoutine)
+          {!ready ? null : shownRoutine.length ? taskRows(shownRoutine)
             : <p className="dshpa-muted">{query && routine.length ? t('today.noMatch') : t('today.noTasks')}</p>}
         </section>
         {ready && nextCursor && <button type="button" disabled={loadingMore} onClick={() => { void loadMore() }}>
