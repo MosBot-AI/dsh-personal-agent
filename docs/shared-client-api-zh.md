@@ -4,7 +4,7 @@
 
 ## 状态与权威来源
 
-用户要求手机和电脑客户端使用同一套 REST 契约，并可选择 Hermes 或 DSH 作为后端。DSH 主线已包含**经过认证的协议发现与实时任务分页**。部署 HTTPS 和实体手机验收仍由 [PA-022](https://github.com/MosBot-AI/dsh-personal-agent/issues/23) 跟踪。
+用户要求手机和电脑客户端使用同一套 REST 契约，并可选择 Hermes 或 DSH 作为后端。DSH 主线已包含**经过认证的协议发现与实时任务分页**。部署 HTTPS 和实体手机验收仍由 [PA-022](https://github.com/MosBot-AI/dsh-personal-agent/issues/23) 跟踪。独立的 Vue 参考客户端位于 [`.demo`](../.demo/README-zh.md)，用来调用共享发现与任务路由以及 DSH 移动扩展；它是演示，不是第二个产品客户端。
 
 0.1.0 契约的唯一权威来源是 `MosBot-AI/hermes-superagent/contracts/personal-api`。本仓库在 `contracts/personal-api` 中保存完全一致的 JSON Schema、OpenAPI 描述、测试夹具和摘要清单。来源锁文件固定到权威提交 `48a930a2c01b2add9e349cbc1f0d65278066cc1c`。固定的文件与 Hermes 已合并的契约逐字节一致。[Hermes PR #100](https://github.com/MosBot-AI/hermes-superagent/pull/100)
 
