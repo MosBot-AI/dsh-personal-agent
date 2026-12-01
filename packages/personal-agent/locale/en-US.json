@@ -38,6 +38,7 @@
   "action.preview": "Preview",
   "action.acceptResult": "Accept result",
   "action.saving": "Submitting…",
+  "action.loadMore": "Load more",
   "form.projectTitle": "Project name",
   "form.projectPurpose": "Purpose",
   "form.createProject": "Create project",

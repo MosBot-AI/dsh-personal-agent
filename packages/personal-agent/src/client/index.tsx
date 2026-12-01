@@ -162,6 +162,10 @@ function isInboxResponse(value: unknown): value is InboxResponse {
   if (!isRecord(value)) return false
   if (value.ok === false) return typeof value.code === 'string' && (value.retryAt === undefined || isMemoryInstant(value.retryAt))
   if (value.ok !== true) return false
+  if (value.kind === 'tasks_page') {
+    const cursor = (raw: unknown) => raw === undefined || (typeof raw === 'string' && raw.length <= 96)
+    return Array.isArray(value.tasks) && value.tasks.length <= 64 && cursor(value.nextCursor)
+  }
   if (value.kind === 'updated') {
     return (value.taskId === undefined || typeof value.taskId === 'string')
       && (value.projectId === undefined || typeof value.projectId === 'string')
@@ -266,6 +270,8 @@ function isInboxResponse(value: unknown): value is InboxResponse {
       && (snapshot.githubDraft === undefined || (isRecord(snapshot.githubDraft) && typeof snapshot.githubDraft.projectId === 'string'))
       && (snapshot.usage === undefined || isUsage(snapshot.usage))
       && (snapshot.schedules === undefined || isSchedules(snapshot.schedules))
+      && (snapshot.tasksCursor === undefined
+        || (typeof snapshot.tasksCursor === 'string' && snapshot.tasksCursor.length <= 96))
   }
   return false
 }

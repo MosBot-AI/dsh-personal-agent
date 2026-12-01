@@ -206,6 +206,9 @@ export function Inbox({ t, port, connection, openSession, memory: suppliedMemory
   const connected = connectionKey.startsWith('connected:')
   const [snapshot, setSnapshot] = useState<InboxSnapshot>()
   const [filter, setFilter] = useState('')
+  const [extraTasks, setExtraTasks] = useState<readonly InboxTask[]>([])
+  const [nextCursor, setNextCursor] = useState<string>()
+  const [loadingMore, setLoadingMore] = useState(false)
   const [loadedKey, setLoadedKey] = useState<ConnectionSnapshot>()
   const [loading, setLoading] = useState(false)
   const previousConnection = useRef(connectionKey)
@@ -250,6 +253,8 @@ export function Inbox({ t, port, connection, openSession, memory: suppliedMemory
       if (controller.signal.aborted || !mounted.current || connection.getSnapshot() !== key) return
       if (!result.ok || result.kind !== 'snapshot') throw new Error('Snapshot unavailable')
       setSnapshot(result.snapshot)
+      setExtraTasks([])
+      setNextCursor(result.snapshot.tasksCursor)
       setLoadedKey(key)
     } catch {
       if (!controller.signal.aborted && mounted.current) setLoadedKey(undefined)
@@ -298,6 +303,31 @@ export function Inbox({ t, port, connection, openSession, memory: suppliedMemory
     if (task?.id === id) heading.current?.focus()
     else focusDetail.current = true
     changed()
+  }
+
+  async function loadMore() {
+    if (!nextCursor || loadingMore || !connected || connection.getSnapshot() !== connectionKey) return
+    const cursor = nextCursor
+    setLoadingMore(true)
+    changed()
+    try {
+      const result = await port({ type: 'tasks_page', cursor })
+      if (connection.getSnapshot() !== connectionKey || !mounted.current) return
+      if (!result.ok || result.kind !== 'tasks_page') {
+        memory.notice = result.ok ? 'notice.unknown' : noticeFor(result.code)
+        return
+      }
+      setExtraTasks(previous => [...previous, ...result.tasks].filter(
+        (task, index, tasks) => tasks.findIndex(candidate => candidate.id === task.id) === index))
+      setNextCursor(result.nextCursor)
+    } catch {
+      if (mounted.current) memory.notice = 'notice.unknown'
+    } finally {
+      if (mounted.current) {
+        setLoadingMore(false)
+        changed()
+      }
+    }
   }
 
   async function mutate(key: string, raw: InboxRequest, acknowledged?: (result: Updated) => void) {
@@ -439,8 +469,10 @@ export function Inbox({ t, port, connection, openSession, memory: suppliedMemory
   const approvals = snapshot?.approvals ?? []
   const attentionIds = new Set([...questions.map(task => task.id), ...approvals.map(approval => approval.taskId)])
   const hasResult = (task: InboxTask) => task.verifiedAt !== undefined || task.artifacts.length > 0
-  const results = snapshot?.tasks.filter(hasResult) ?? []
-  const routine = snapshot?.tasks.filter(task => !attentionIds.has(task.id) && !hasResult(task)) ?? []
+  const allTasks = [...extraTasks, ...(snapshot?.tasks ?? [])].filter(
+    (task, index, tasks) => tasks.findIndex(candidate => candidate.id === task.id) === index)
+  const results = allTasks.filter(hasResult)
+  const routine = allTasks.filter(task => !attentionIds.has(task.id) && !hasResult(task))
   const query = filter.trim().toLocaleLowerCase()
   const projectOf = (task: InboxTask) => snapshot?.projects.find(project => project.id === task.projectId)?.title ?? ''
   const matches = (task: InboxTask) => !query
@@ -521,6 +553,9 @@ export function Inbox({ t, port, connection, openSession, memory: suppliedMemory
           {!ready ? placeholder : shownRoutine.length ? taskRows(shownRoutine)
             : <p className="dshpa-muted">{query && routine.length ? t('today.noMatch') : t('today.noTasks')}</p>}
         </section>
+        {ready && nextCursor && <button type="button" disabled={loadingMore} onClick={() => { void loadMore() }}>
+          {t(loadingMore ? 'connection.loading' : 'action.loadMore')}
+        </button>}
       </section>
       <section className="dshpa-detail-slot" aria-label={t('detail.heading')}>
         {task && <TaskDetail task={task} project={snapshot?.projects.find(project => project.id === task.projectId)}

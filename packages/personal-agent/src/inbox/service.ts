@@ -57,7 +57,7 @@ import { workerInputSchema } from '../runtime/reports.js'
 import type { ResidentOperations } from '../runtime/resident-operations.js'
 import type { EventRouter } from '../runtime/router.js'
 import { StorageError } from '../storage/schema.js'
-import type { WorkRef, WorkStore } from '../storage/store.js'
+import type { InboxWorkCursor, WorkRef, WorkStore } from '../storage/store.js'
 import type { InboxResponse, InboxReviewProject, InboxSession, InboxTask, InboxUsage } from './protocol.js'
 import { routineRequestSchemas, type RoutineInbox } from './routines.js'
 
@@ -74,6 +74,7 @@ const answerBodySchema = z.strictObject({ kind: z.literal('inbox-answer'), ...an
 
 const requestSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('snapshot') }),
+  z.strictObject({ type: z.literal('tasks_page'), cursor: nonEmptyTextSchema.max(96) }),
   z.strictObject({ type: z.literal('mobile_devices') }),
   z.strictObject({ type: z.literal('mobile_pair'), label: nonEmptyTextSchema.max(80) }),
   z.strictObject({ type: z.literal('mobile_revoke'), deviceId: deviceIdSchema }),
@@ -209,6 +210,22 @@ function terminal(state: WorkState): boolean {
 }
 
 /** Owner-scoped adapter for the native inbox and deterministic foreground controls. */
+const taskCursorSchema = z.tuple([z.int().min(0).max(2), utcInstantSchema, z.int().min(1)])
+
+function encodeTaskCursor(cursor: InboxWorkCursor): string {
+  return Buffer.from(JSON.stringify([cursor.bucket, cursor.updatedAt, cursor.rowid]), 'utf8').toString('base64url')
+}
+
+function decodeTaskCursor(value: string): InboxWorkCursor | undefined {
+  if (value.length === 0 || value.length > 96 || !/^[A-Za-z0-9_-]+$/u.test(value)) return undefined
+  try {
+    const parsed = taskCursorSchema.safeParse(JSON.parse(Buffer.from(value, 'base64url').toString('utf8')))
+    if (!parsed.success) return undefined
+    const [bucket, updatedAt, rowid] = parsed.data
+    return { bucket, updatedAt, rowid }
+  } catch { return undefined }
+}
+
 export function createInboxService(options: InboxServiceOptions) {
   const { store, executor, identity, actionGate } = options
   const skills = createSkillCandidates({ store, identity, now: options.now })
@@ -274,7 +291,8 @@ export function createInboxService(options: InboxServiceOptions) {
       const parsed = nativeSessionSchema.safeParse(session)
       return parsed.success ? [parsed.data] : []
     })
-    const work = store.listInboxWork(owner)
+    const page = store.listInboxWorkPage(owner)
+    const work = page.states
     const approvals = actionGate?.pending(ownerToken, work.map(({ task }) => task.id)).map(projectApproval) ?? []
     const mobileReviewers = options.mobile?.available() ? options.mobile.devices.list()
       .filter(device => device.state === 'active').map(({ deviceId, label }) => ({ deviceId, label })) : undefined
@@ -284,6 +302,7 @@ export function createInboxService(options: InboxServiceOptions) {
     const progress = new Map(usage?.progress.map(item => [item.taskId, item]))
     return { ok: true, kind: 'snapshot', snapshot: {
       workerConfigured: executor !== undefined && worker !== undefined,
+      ...(page.next ? { tasksCursor: encodeTaskCursor(page.next) } : {}),
       ...(options.mobile ? { mobileConfigured: true } : {}),
       ...(mobileReviewers ? { mobileReviewers } : {}),
       ...(options.desktop ? { desktopTargets: options.desktop.targets, desktopActivities: options.desktop.activity(owner) } : {}),
@@ -304,6 +323,21 @@ export function createInboxService(options: InboxServiceOptions) {
       ...(usage === undefined ? {} : { usage: usage.usage }),
       ...(schedules === undefined ? {} : { schedules }),
     } }
+  }
+
+  async function tasksPage(ownerToken: unknown, request: { readonly cursor: string }): Promise<InboxResponse> {
+    const owner = identity.resolveOwner(ownerToken)
+    if (!owner) return failure('permission_denied')
+    const cursor = decodeTaskCursor(request.cursor)
+    if (!cursor) return failure('invalid_input')
+    const page = store.listInboxWorkPage(owner, cursor)
+    const usage = options.inspectUsage?.(owner)
+    const progress = new Map(usage?.progress.map(item => [item.taskId, item]))
+    return { ok: true, kind: 'tasks_page', tasks: page.states.map(state => {
+      const latest = progress.get(state.task.id)
+      return projectTask(owner, state, latest?.attemptId === state.attempt.id && latest.generation === state.task.generation
+        ? { summary: latest.summary, at: latest.at } : undefined)
+    }), ...(page.next ? { nextCursor: encodeTaskCursor(page.next) } : {}) }
   }
 
   async function createTask(ownerToken: unknown, request: CreateTask, step?: AcceptStep): Promise<InboxResponse> {
@@ -397,6 +431,7 @@ export function createInboxService(options: InboxServiceOptions) {
     try {
       switch (request.type) {
         case 'snapshot': return await snapshot(ownerToken)
+        case 'tasks_page': return await tasksPage(ownerToken, request)
         case 'mobile_devices':
           return options.mobile ? {
             ok: true, kind: 'mobile_devices', devices: options.mobile.devices.list(), available: options.mobile.available(),
