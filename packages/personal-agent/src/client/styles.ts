@@ -113,6 +113,7 @@ html[data-platform="darwin"] .dshpa-inbox { padding-top: calc(28px + var(--dsh-f
 .dshpa-inbox button.dshpa-primary { color: var(--dsw-alias-label-primary-foreground, var(--dsw-alias-label-primary-inverted)); border-color: transparent; background: var(--dsw-alias-button-primary-fill); }
 .dshpa-inbox button.dshpa-danger { color: var(--dshpa-danger); }
 .dshpa-inbox button.dshpa-task-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; width: 100%; text-align: start; padding: 8px 10px; border-radius: var(--dsw-radius-sm, 8px); corner-shape: var(--dsw-corner-shape, round); }
+.dshpa-inbox button.dshpa-task-row > small { flex: 1 1 100%; color: var(--dshpa-muted); font-size: .86em; }
 .dshpa-inbox button.dshpa-task-row[aria-current="true"] { border-color: var(--dsw-alias-border-selected, var(--dshpa-accent)); background: var(--dsw-alias-interactive-bg-active, var(--dshpa-hover)); }
 .dshpa-form { display: grid; min-width: 0; gap: 10px; }
 .dshpa-form label { display: grid; gap: 4px; color: var(--dshpa-muted); font-size: .86em; }

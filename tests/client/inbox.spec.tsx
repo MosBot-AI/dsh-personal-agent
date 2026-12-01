@@ -670,6 +670,9 @@ describe('native Inbox client', () => {
     expect(rows()).toEqual(['Recent work', 'Older work'])
     expect([...node.querySelectorAll('button')].some(element => element.textContent === 'Load more')).toBe(false)
 
+    // The control disappears once the last page is in; focus moves to the newest loaded row.
+    expect(document.activeElement?.textContent).toContain('Older work')
+
     const before = refreshed
     await click(node.querySelector<HTMLButtonElement>('.dshpa-header-actions button')!)
     expect(refreshed).toBe(before + 1)
@@ -678,6 +681,22 @@ describe('native Inbox client', () => {
     await click(taskButton(node, 'Older work'))
     expect(node.querySelector('.dshpa-detail-slot h2')?.textContent).toBe('Older work')
     expect(node.textContent).not.toContain('Select a task to inspect its exact state.')
+  })
+
+  it('labels each task row with its project', async () => {
+    const other = { id: 'second-project', title: 'Second project', purpose: 'Other work.' }
+    const port = vi.fn<InboxPort>(async request => {
+      if (request.type === 'snapshot') {
+        return { ok: true, kind: 'snapshot', snapshot: snapshot({
+          projects: [project, other],
+          tasks: [task('one'), task('two', { projectId: other.id })],
+        }) }
+      }
+      throw new Error(`Unexpected ${request.type}`)
+    })
+    const { node } = await mount(port)
+    const rows = [...node.querySelectorAll('.dshpa-task-row')]
+    expect(rows.map(row => row.querySelector('small')?.textContent)).toEqual(['Workbench', 'Second project'])
   })
 
   it('reports an unreadable snapshot instead of claiming to load', async () => {

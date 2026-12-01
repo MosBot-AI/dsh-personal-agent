@@ -43,6 +43,7 @@ Notable changes are recorded here using [Keep a Changelog](https://keepachangelo
 - Filter Today tasks by outcome or project, and offer a first-project action when no project exists yet.
 - Report pending, confirmed, refused, and unknown submission outcomes beside the approval or task action they answer.
 - Page earlier inbox tasks from the Today panel with an exclusive cursor instead of stopping at the recent list.
+- Label each Today row with its project and keep keyboard focus on the newest loaded row after the final page.
 - Allow owners to opt in to a local semantic ranker for natural-language knowledge search with revision-checked source excerpts.
 - Prepare a dedicated packaged alpha profile and record opt-in owner trial observations and incidents locally.
 - Let paired mobile devices browse tasks beyond the recent snapshot with authenticated pagination, one page at a time.
