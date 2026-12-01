@@ -671,6 +671,32 @@ describe('native Inbox client', () => {
     expect(node.textContent).toContain('Project name')
   })
 
+  it('reports submission progress, confirmation and refusal next to the approval', async () => {
+    const waiting = task('waiting', { status: 'waiting_approval' })
+    const approval = {
+      id: 'approval-1', taskId: waiting.id, version: 4, digest: 'f'.repeat(64), expiresAt: '2099-11-07T08:00:00.000Z',
+      kind: 'publish', accountId: 'scoped-account', resourceRef: 'resource-1', recipient: 'exact-recipient',
+      dataScope: ['approved-summary'], preview: 'Publish the verified summary.',
+    }
+    const answers: ((value: InboxResponse) => void)[] = []
+    const port = vi.fn<InboxPort>(async request => {
+      if (request.type === 'snapshot') {
+        return { ok: true, kind: 'snapshot', snapshot: snapshot({ tasks: [waiting], approvals: [approval] }) }
+      }
+      if (request.type === 'approval') return new Promise<InboxResponse>(resolve => { answers.push(resolve) })
+      throw new Error(`Unexpected ${request.type}`)
+    })
+    const { node } = await mount(port)
+    await click(button(node, 'Approve exact action'))
+    expect(node.textContent).toContain('Submitting…')
+    await act(async () => answers.shift()!({ ok: true, kind: 'updated', taskId: waiting.id }))
+    expect(node.textContent).toContain('Confirmed')
+    await click(button(node, 'Approve exact action'))
+    await act(async () => answers.shift()!({ ok: false, code: 'version_conflict' }))
+    expect(node.textContent).toContain('Not accepted')
+    expect(node.textContent).toContain('The task changed. Review the refreshed status before submitting again.')
+  })
+
   it('previews candidate text in place and keeps the selected detail ahead of management modules', async () => {
     const artifact = { id: 'brief', mediaType: 'text/markdown', version: 1 }
     const candidate = task('candidate', { status: 'verifying', artifacts: [artifact], canAccept: true })
