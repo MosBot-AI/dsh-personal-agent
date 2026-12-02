@@ -74,3 +74,23 @@ describe('pinned host token coverage', () => {
     expect(unbacked, `Tokens missing from the pinned host without a fallback: ${unbacked.join(', ')}`).toEqual([])
   })
 })
+
+describe('Today layout contract', () => {
+  it('keeps the narrow order list, detail, management', () => {
+    expect(inboxStyles).toMatch(/grid-template-areas:\s*"today"\s*"detail"\s*"work"/u)
+  })
+
+  it('puts the detail above management in the wide two-column layout', () => {
+    expect(inboxStyles).toMatch(/grid-template-areas:\s*"today detail"\s*"today work"/u)
+    expect(inboxStyles).toMatch(/grid-template-rows:\s*auto 1fr/u)
+  })
+
+  it('collapses an empty detail slot instead of leaving a gap', () => {
+    expect(inboxStyles).toMatch(/\.dshpa-detail-slot:empty\s*\{\s*display:\s*none/u)
+  })
+
+  it('switches layout by the panel container, not the viewport', () => {
+    expect(inboxStyles).toMatch(/@container dshpa-inbox \(min-width: 680px\)/u)
+    expect(inboxStyles).not.toMatch(/@media \(min-width:/u)
+  })
+})
