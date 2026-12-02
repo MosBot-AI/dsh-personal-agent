@@ -1041,6 +1041,40 @@ describe('native Inbox client', () => {
     await expect(port({ type: 'snapshot' })).resolves.toEqual(good)
   })
 
+  it('keeps management panels mounted through a post-mutation refresh', async () => {
+    const waiting = task('waiting', { status: 'waiting_approval' })
+    const approval = {
+      id: 'approval-keep', taskId: waiting.id, version: 2, digest: 'c'.repeat(64), expiresAt: '2099-11-07T08:00:00.000Z',
+      kind: 'publish', accountId: 'scoped-account', resourceRef: 'resource-1', recipient: 'exact-recipient',
+      dataScope: ['approved-summary'], preview: 'Publish the verified summary.',
+    }
+    let snapshotReads = 0
+    const port = vi.fn<InboxPort>(async request => {
+      if (request.type === 'snapshot') {
+        snapshotReads += 1
+        return { ok: true, kind: 'snapshot', snapshot: snapshot({
+          mobileConfigured: true, tasks: [waiting], approvals: snapshotReads === 1 ? [approval] : [],
+        }) }
+      }
+      if (request.type === 'mobile_devices') return { ok: true, kind: 'mobile_devices', available: true, devices: [] }
+      if (request.type === 'mobile_pair') return { ok: true, kind: 'mobile_pair', origin: 'https://mobile.example.com',
+        pairingCode: 'A'.repeat(43), expiresAt: '2099-12-31T00:00:00.000Z' }
+      if (request.type === 'approval') return { ok: true, kind: 'updated', taskId: waiting.id }
+      throw new Error(`Unexpected ${request.type}`)
+    })
+    const { node } = await mount(port)
+    const nameField = [...node.querySelectorAll('label')].find(label => label.textContent?.startsWith('Device name'))
+      ?.querySelector('input') as HTMLInputElement
+    await fill(nameField, 'Charley phone')
+    await click(button(node, 'Create pairing code'))
+    expect(node.textContent).toContain('https://mobile.example.com')
+
+    await click(button(node, 'Approve exact action'))
+    expect(snapshotReads).toBeGreaterThan(1)
+    // The pairing panel survived the refresh instead of unmounting and losing its code.
+    expect(node.textContent).toContain('https://mobile.example.com')
+  })
+
   it('settles an interrupted submission when the panel unmounts', async () => {
     const waiting = task('waiting', { status: 'waiting_approval' })
     const approval = {

@@ -20,10 +20,11 @@ export function Suggestions({ snapshot, port, t, current, writable, refresh }: {
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
   const operation = useRef<AbortController>()
-  useEffect(() => {
-    if (!writable) { setState(undefined); setDraft(undefined); setArtifact(undefined); setBusy(false); setError(undefined) }
-    return () => { operation.current?.abort(); operation.current = undefined }
-  }, [writable, port])
+  useEffect(() => () => {
+    // A temporary read-only window must not discard loaded rules; reconnects remount this panel.
+    operation.current?.abort()
+    operation.current = undefined
+  }, [port])
 
   async function send(request: Request) {
     if (!writable || !current() || operation.current) return

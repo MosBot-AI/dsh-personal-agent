@@ -8,6 +8,7 @@ Notable changes are recorded here using [Keep a Changelog](https://keepachangelo
 
 ### Fixed
 
+- Keep management panels mounted across a post-mutation refresh so a pairing code, prepared draft or loaded rule list is not discarded, and stop clearing loaded proactive rules when the panel becomes read-only.
 - Validate snapshot task, project, session and approval entries so a malformed snapshot shows the unreadable state instead of crashing a panel.
 - Settle an interrupted submission as unknown when the panel unmounts, and stop treating an artifact preview read as an interrupted submission.
 - Discard previewed artifact bytes once the artifact version changes, matching the download fence.
