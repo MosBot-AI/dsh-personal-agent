@@ -214,6 +214,8 @@ export function Inbox({ t, port, connection, openSession, memory: suppliedMemory
   const [nextCursor, setNextCursor] = useState<string>()
   const [loadingMore, setLoadingMore] = useState(false)
   const focusAfterLoad = useRef<string>()
+  const panelRef = useRef<HTMLDivElement>(null)
+  const panelVisible = useRef(true)
   const [loadedKey, setLoadedKey] = useState<ConnectionSnapshot>()
   const [loading, setLoading] = useState(false)
   const previousConnection = useRef(connectionKey)
@@ -248,8 +250,9 @@ export function Inbox({ t, port, connection, openSession, memory: suppliedMemory
 
   const refresh = useCallback(async (background = false) => {
     const key = connection.getSnapshot()
-    // A hidden panel keeps its snapshot and stops polling until it is shown again.
+    // A hidden window or a panel switched away keeps its snapshot and stops polling.
     if (background && typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+    if (background && !panelVisible.current) return
     if (!key.startsWith('connected:') || !mounted.current || (background && read.current)) return
     read.current?.abort()
     const controller = new AbortController()
@@ -319,6 +322,20 @@ export function Inbox({ t, port, connection, openSession, memory: suppliedMemory
     ;[...document.querySelectorAll<HTMLButtonElement>('.dshpa-task-row')]
       .find(row => row.dataset.taskId === id)?.focus()
   })
+
+  useEffect(() => {
+    const root = panelRef.current
+    if (!root || typeof IntersectionObserver === 'undefined') return
+    const observer = new IntersectionObserver(entries => {
+      const entry = entries.at(-1)
+      if (!entry) return
+      const wasVisible = panelVisible.current
+      panelVisible.current = entry.isIntersecting
+      if (entry.isIntersecting && !wasVisible) void refresh(true)
+    })
+    observer.observe(root)
+    return () => observer.disconnect()
+  }, [refresh])
 
   const task = snapshot?.tasks.find(task => task.id === memory.taskId)
     ?? extraTasks.find(task => task.id === memory.taskId)
@@ -535,7 +552,7 @@ export function Inbox({ t, port, connection, openSession, memory: suppliedMemory
     : loading ? 'today.loading' : 'today.unavailable'
   const placeholder = <p className="dshpa-muted" role="status">{t(placeholderLabel)}</p>
 
-  return <div className="dshpa-inbox" aria-label={t('app.title')}>
+  return <div className="dshpa-inbox" ref={panelRef} aria-label={t('app.title')}>
     <header className="dshpa-header">
       <div>
         <p className="dshpa-kicker">{t('app.eyebrow')}</p>
