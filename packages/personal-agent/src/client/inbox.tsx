@@ -218,6 +218,7 @@ export function Inbox({ t, port, connection, openSession, memory: suppliedMemory
   const panelVisible = useRef(true)
   const [loadedKey, setLoadedKey] = useState<ConnectionSnapshot>()
   const [loading, setLoading] = useState(false)
+  const [verifying, setVerifying] = useState(false)
   const previousConnection = useRef(connectionKey)
   const read = useRef<AbortController>()
   const mutations = useRef(new Map<string, AbortController>())
@@ -225,7 +226,8 @@ export function Inbox({ t, port, connection, openSession, memory: suppliedMemory
   const mounted = useRef(false)
   const heading = useRef<HTMLHeadingElement>(null)
   const focusDetail = useRef(false)
-  const writable = connected && loadedKey === connectionKey && snapshot !== undefined
+  // `writable` admits new actions; panels stay mounted on the snapshot itself.
+  const writable = connected && loadedKey === connectionKey && snapshot !== undefined && !verifying
   const outcomeFor = (key: string, version?: number): MutationOutcomeState | undefined => {
     const record = memory.outcomes.get(key)
     if (!record) return undefined
@@ -424,9 +426,13 @@ export function Inbox({ t, port, connection, openSession, memory: suppliedMemory
       if (mutations.current.get(key) === controller) {
         mutations.current.delete(key)
         if (mounted.current) {
-          setLoadedKey(undefined)
+          setVerifying(true)
           changed()
-          void refresh()
+          void refresh().finally(() => {
+            if (!mounted.current) return
+            setVerifying(false)
+            changed()
+          })
         }
       }
     }
@@ -670,12 +676,13 @@ export function Inbox({ t, port, connection, openSession, memory: suppliedMemory
           chooseTask={chooseTask} current={() => connection.getSnapshot() === connectionKey}
           writable={writable && !snapshot.recoveryMode} busy={mutations.current.has('goal-plan')} t={t} />}
         {snapshot?.usage && <Usage usage={snapshot.usage} t={t} />}
-        {snapshot?.mobileConfigured && writable && !snapshot.recoveryMode
+        {snapshot?.mobileConfigured && !snapshot.recoveryMode
           && <MobileDevices key={`mobile:${connectionKey}`} port={port} t={t} />}
         {snapshot?.memoryConfigured && <PersonalMemory t={t} port={port} projects={snapshot.projects} tasks={snapshot.tasks}
-          connectionKey={connectionKey} currentConnection={() => connection.getSnapshot()} readable={writable}
+          connectionKey={connectionKey} currentConnection={() => connection.getSnapshot()}
+          readable={connected && snapshot !== undefined}
           writable={writable && !snapshot.recoveryMode} />}
-        {snapshot && writable && !snapshot.recoveryMode && <ReviewedSkills key={`skills:${connectionKey}`} projects={snapshot.projects}
+        {snapshot && !snapshot.recoveryMode && <ReviewedSkills key={`skills:${connectionKey}`} projects={snapshot.projects}
           tasks={snapshot.tasks} port={port} t={t} chooseTask={chooseTask}
           current={() => connection.getSnapshot() === connectionKey} />}
         {snapshot?.knowledgeConfigured && connected && <LocalKnowledge key={`knowledge:${connectionKey}`} t={t} port={port}
@@ -691,8 +698,9 @@ export function Inbox({ t, port, connection, openSession, memory: suppliedMemory
         {task && writable && <TaskPlanning key={`${connectionKey}:${task.id}:${task.version}`} task={task} tasks={snapshot?.tasks ?? []}
           writable={!snapshot?.recoveryMode} busy={mutations.current.has('task-plan')}
           mutate={(key, request, acknowledge) => { void mutate(key, request, acknowledge) }} t={t} />}
-        {task && writable && snapshot?.githubDraft?.projectId === task.projectId && <GitHubDraft
-          key={`${connectionKey}:${task.id}`} task={task} t={t} port={port} readable={writable} writable={!snapshot.recoveryMode}
+        {task && snapshot?.githubDraft?.projectId === task.projectId && <GitHubDraft
+          key={`${connectionKey}:${task.id}`} task={task} t={t} port={port}
+          readable={connected && snapshot !== undefined} writable={writable && !snapshot.recoveryMode}
           current={() => connection.getSnapshot() === connectionKey} refresh={() => { void refresh() }} />}
         {task && snapshot?.desktopTargets && <DesktopLaunch key={task.id} task={task} t={t}
           targets={snapshot.desktopTargets} activities={snapshot.desktopActivities ?? []}
