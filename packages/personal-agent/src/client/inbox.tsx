@@ -241,8 +241,12 @@ export function Inbox({ t, port, connection, openSession, memory: suppliedMemory
       read.current = undefined
       navigation.current?.abort()
       for (const [key, controller] of mutations.current) {
-        if (!key.startsWith('artifact:')) memory.notice = 'notice.unknown'
         controller.abort()
+        // A preview is a read; unmounting it is not an interrupted submission.
+        if (key.startsWith('artifact:') || key.startsWith('preview:')) continue
+        memory.notice = 'notice.unknown'
+        const outcome = memory.outcomes.get(key)
+        if (outcome?.state === 'pending') memory.outcomes.set(key, { ...outcome, state: 'unknown' })
       }
       mutations.current.clear()
     }

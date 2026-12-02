@@ -158,6 +158,35 @@ function isPlanDraft(value: unknown): boolean {
       && typeof value.reviewCadence.timeZone === 'string'))
 }
 
+const snapshotLimit = 64
+
+function isTaskShape(raw: unknown): boolean {
+  return isRecord(raw) && typeof raw.id === 'string' && typeof raw.outcome === 'string'
+    && typeof raw.projectId === 'string' && typeof raw.status === 'string' && typeof raw.version === 'number'
+    && Array.isArray(raw.artifacts) && raw.artifacts.every(artifact => isRecord(artifact)
+      && typeof artifact.id === 'string' && typeof artifact.mediaType === 'string' && typeof artifact.version === 'number')
+    && Array.isArray(raw.deliveries) && raw.deliveries.every(delivery => isRecord(delivery)
+      && typeof delivery.id === 'string' && typeof delivery.status === 'string')
+}
+
+function isProjectShape(raw: unknown): boolean {
+  return isRecord(raw) && typeof raw.id === 'string' && typeof raw.title === 'string'
+    && typeof raw.purpose === 'string' && (raw.kind === undefined || raw.kind === 'project' || raw.kind === 'goal')
+}
+
+function isSessionShape(raw: unknown): boolean {
+  return isRecord(raw) && typeof raw.id === 'string' && typeof raw.label === 'string'
+}
+
+function isApprovalShape(raw: unknown): boolean {
+  return isRecord(raw) && typeof raw.id === 'string' && typeof raw.taskId === 'string'
+    && typeof raw.version === 'number' && typeof raw.digest === 'string' && typeof raw.expiresAt === 'string'
+    && typeof raw.kind === 'string' && typeof raw.accountId === 'string' && typeof raw.resourceRef === 'string'
+    && typeof raw.preview === 'string' && Array.isArray(raw.dataScope) && raw.dataScope.every(scope => typeof scope === 'string')
+    && (raw.recipient === undefined || typeof raw.recipient === 'string')
+    && (raw.mobileDeviceId === undefined || typeof raw.mobileDeviceId === 'string')
+}
+
 function isInboxResponse(value: unknown): value is InboxResponse {
   if (!isRecord(value)) return false
   if (value.ok === false) return typeof value.code === 'string' && (value.retryAt === undefined || isMemoryInstant(value.retryAt))
@@ -252,8 +281,11 @@ function isInboxResponse(value: unknown): value is InboxResponse {
   }
   if (value.kind === 'snapshot' && isRecord(value.snapshot)) {
     const snapshot = value.snapshot
-    return typeof snapshot.workerConfigured === 'boolean' && Array.isArray(snapshot.sessions)
-      && Array.isArray(snapshot.projects) && Array.isArray(snapshot.tasks) && Array.isArray(snapshot.approvals)
+    return typeof snapshot.workerConfigured === 'boolean'
+      && Array.isArray(snapshot.sessions) && snapshot.sessions.length <= snapshotLimit && snapshot.sessions.every(isSessionShape)
+      && Array.isArray(snapshot.projects) && snapshot.projects.length <= snapshotLimit && snapshot.projects.every(isProjectShape)
+      && Array.isArray(snapshot.tasks) && snapshot.tasks.length <= snapshotLimit && snapshot.tasks.every(isTaskShape)
+      && Array.isArray(snapshot.approvals) && snapshot.approvals.length <= snapshotLimit && snapshot.approvals.every(isApprovalShape)
       && (snapshot.mobileReviewers === undefined || (Array.isArray(snapshot.mobileReviewers) && snapshot.mobileReviewers.length <= 16
         && snapshot.mobileReviewers.every(device => isRecord(device) && typeof device.deviceId === 'string' && typeof device.label === 'string')))
       && (snapshot.mobileConfigured === undefined || typeof snapshot.mobileConfigured === 'boolean')

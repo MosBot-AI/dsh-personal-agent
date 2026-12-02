@@ -117,9 +117,9 @@ function isPreviewable(mediaType: string): boolean {
 }
 
 type PreviewState =
-  | { readonly id: string; readonly kind: 'loading' }
-  | { readonly id: string; readonly kind: 'text'; readonly text: string; readonly truncated: boolean }
-  | { readonly id: string; readonly kind: 'unavailable' }
+  | { readonly id: string; readonly version: number; readonly kind: 'loading' }
+  | { readonly id: string; readonly version: number; readonly kind: 'text'; readonly text: string; readonly truncated: boolean }
+  | { readonly id: string; readonly version: number; readonly kind: 'unavailable' }
 
 export function TaskDetail(props: TaskDetailProps) {
   const { task, project, t } = props
@@ -130,11 +130,12 @@ export function TaskDetail(props: TaskDetailProps) {
   async function loadPreview(artifact: InboxArtifact) {
     if (!props.writable || props.isPreviewing(artifact.id)) return
     const sequence = ++previewSequence.current
-    setPreview({ id: artifact.id, kind: 'loading' })
+    setPreview({ id: artifact.id, version: artifact.version, kind: 'loading' })
     const text = await props.preview(task.id, artifact)
     if (previewSequence.current !== sequence) return
-    setPreview(text === undefined ? { id: artifact.id, kind: 'unavailable' }
-      : { id: artifact.id, kind: 'text', text: text.slice(0, previewLimit), truncated: text.length > previewLimit })
+    setPreview(text === undefined ? { id: artifact.id, version: artifact.version, kind: 'unavailable' }
+      : { id: artifact.id, version: artifact.version, kind: 'text',
+        text: text.slice(0, previewLimit), truncated: text.length > previewLimit })
   }
 
   const control = { taskId: task.id, expectedVersion: task.version }
@@ -229,7 +230,7 @@ export function TaskDetail(props: TaskDetailProps) {
               onClick={() => props.download(task.id, artifact)}>{t('action.download')}</button>
           </div>
         </li>)}</ul>
-        {preview && task.artifacts.some(artifact => artifact.id === preview.id) && <>
+        {preview && task.artifacts.some(artifact => artifact.id === preview.id && artifact.version === preview.version) && <>
           {preview.kind === 'loading' && <p className="dshpa-muted" role="status">{t('connection.loading')}</p>}
           {preview.kind === 'unavailable' && <p className="dshpa-muted" role="status">{t('detail.previewUnavailable')}</p>}
           {preview.kind === 'text' && <pre className="dshpa-artifact-preview" role="region" tabIndex={0}
