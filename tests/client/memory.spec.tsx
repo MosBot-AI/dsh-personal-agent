@@ -66,6 +66,20 @@ describe('personal memory panel', () => {
     expect(node.textContent).toContain('Memory change saved.')
   })
 
+  it('keeps an open draft when another read runs', async () => {
+    const requests: InboxRequest[] = []
+    const node = await mount(listPort(requests, { ok: true, kind: 'memory_change', state: 'completed', recordId: record.id, revision: 2 }))
+    await click(button(node, 'Remember a fact'))
+    const textarea = node.querySelector('textarea')!
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(textarea, 'Prefers short meetings.')
+      textarea.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await click(button(node, 'List recent memories'))
+    expect(node.querySelector('textarea')?.value).toBe('Prefers short meetings.')
+    expect(node.textContent).toContain('Save memory')
+  })
+
   it('reports a stale revision instead of claiming the forget succeeded', async () => {
     const requests: InboxRequest[] = []
     const node = await mount(listPort(requests, { ok: false, code: 'version_conflict' }))

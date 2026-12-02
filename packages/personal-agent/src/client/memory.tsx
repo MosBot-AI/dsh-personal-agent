@@ -170,8 +170,6 @@ export function PersonalMemory({ t, port, projects, tasks, connectionKey, curren
       const id = retry.current?.signature === signature ? retry.current.id : commandId
       retry.current = { signature, id }
       request = { ...raw, commandId: id }
-    } else if (!retryPending) {
-      setEdit(undefined)
     }
     const controller = new AbortController()
     const current = () => !controller.signal.aborted && operation.current === controller && currentConnection() === connectionKey

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import type { InboxReminder, InboxRequest, InboxRoutine, InboxTask } from '../inbox/protocol.js'
-import { formatTime, type Translate } from './copy.js'
+import { formatTime, type MessageKey, type Translate } from './copy.js'
 import { requestId } from './task.js'
 
 interface Draft {
@@ -59,6 +59,8 @@ export function Routines({ routines, tasks, writable, busy, t, submit }: Routine
     setDraft(current => current && { ...current, ...fields })
   }
 
+  const [error, setError] = useState<MessageKey>()
+
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!draft || disabled) return
@@ -68,7 +70,13 @@ export function Routines({ routines, tasks, writable, busy, t, submit }: Routine
       : { kind: 'cron', expression: draft.expression.trim(), timeZone: draft.timeZone.trim() } as const
     const target = draft.target === 'reminder' ? { kind: 'reminder', text: draft.text.trim() } as const
       : selected && { kind: 'goal', taskId: selected.id, expectedVersion: selected.version } as const
-    if (!target || !draft.title.trim()) return
+    if (!draft.title.trim()) return
+    if (!target) {
+      // The chosen waiting task left its wait state while the form was open.
+      setError('notice.notFound')
+      return
+    }
+    setError(undefined)
     submit({ type: 'save_routine', commandId: requestId(), routineId: draft.routine?.id, expectedRevision: draft.routine?.revision,
       draft: { title: draft.title.trim(), timing, target, misfire: draft.misfire } }, () => setDraft(undefined))
   }
@@ -78,6 +86,7 @@ export function Routines({ routines, tasks, writable, busy, t, submit }: Routine
     <div className="dshpa-actions"><button type="button" disabled={disabled} onClick={() => setDraft(draftFor())}>
       {t('routine.new')}
     </button></div>
+    {error && draft && <p className="dshpa-muted" role="status">{t(error)}</p>}
     {draft && <form className="dshpa-form" onSubmit={save}>
       <label>{t('routine.title')}<input required maxLength={120} disabled={disabled} value={draft.title}
         onChange={event => change({ title: event.currentTarget.value })} /></label>

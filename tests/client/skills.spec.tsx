@@ -92,6 +92,7 @@ describe('reviewed skills panel', () => {
   it('loads a project, inspects the active revision and activates a passing one', async () => {
     const requests: InboxRequest[] = []
     const { node } = await mount(port(requests), requests)
+    expect(node.querySelector('details')?.className).toContain('dshpa-knowledge')
     await choose(selectByLabel(node, 'Choose a project'), project.id)
     expect(requests).toContainEqual({ type: 'skill_list', projectId })
 

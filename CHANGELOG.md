@@ -8,6 +8,7 @@ Notable changes are recorded here using [Keep a Changelog](https://keepachangelo
 
 ### Fixed
 
+- Keep an open memory draft when listing or inspecting memories, delay the mobile listener's unavailable state until the first read settles, wrap long skill templates and device labels in narrow panels, and report a routine whose target task left its wait state instead of silently not saving.
 - Keep management panels mounted across a post-mutation refresh so a pairing code, prepared draft or loaded rule list is not discarded, and stop clearing loaded proactive rules when the panel becomes read-only.
 - Validate snapshot task, project, session and approval entries so a malformed snapshot shows the unreadable state instead of crashing a panel.
 - Settle an interrupted submission as unknown when the panel unmounts, and stop treating an artifact preview read as an interrupted submission.
