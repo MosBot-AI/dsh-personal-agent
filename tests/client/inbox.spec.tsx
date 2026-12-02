@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client'
 import type { MemoryActiveRecord, MemoryScope } from '@mosbot-ai/dshpa-plugin-api'
 import { beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { dictionaries, type Translate } from '../../packages/personal-agent/src/client/copy.js'
-import { Inbox, type ConnectionSnapshot, type InboxConnection } from '../../packages/personal-agent/src/client/inbox.js'
+import { createInboxMemory, Inbox, type ConnectionSnapshot, type InboxConnection } from '../../packages/personal-agent/src/client/inbox.js'
 import { apply, createInboxPort } from '../../packages/personal-agent/src/client/index.js'
 import { skillResponseSchema } from '../../packages/personal-agent/src/context/skill-contract.js'
 import type { InboxPort, InboxRequest, InboxResponse, InboxSnapshot, InboxTask } from '../../packages/personal-agent/src/inbox/protocol.js'
@@ -831,6 +831,34 @@ describe('native Inbox client', () => {
     expect(node.textContent).not.toContain('Submitting…')
   })
 
+  it('drops preview bytes once the artifact version moves', async () => {
+    const v1 = { id: 'brief', mediaType: 'text/markdown', version: 1 }
+    const v2 = { ...v1, version: 2 }
+    let version = 1
+    const port = vi.fn<InboxPort>(async request => {
+      if (request.type === 'snapshot') {
+        const artifact = version === 1 ? v1 : v2
+        return { ok: true, kind: 'snapshot', snapshot: snapshot({
+          tasks: [task('candidate', { status: 'verifying', artifacts: [artifact], canAccept: true })],
+        }) }
+      }
+      if (request.type === 'artifact') {
+        expect(request.artifactId).toBe('brief')
+        return { ok: true, kind: 'artifact', artifact: { ...v1, text: '# Brief v1' } }
+      }
+      throw new Error(`Unexpected ${request.type}`)
+    })
+    const { node } = await mount(port)
+    await click(taskButton(node, 'Task candidate'))
+    await click(button(node, 'Preview brief'))
+    expect(node.querySelector('.dshpa-artifact-preview')?.textContent).toBe('# Brief v1')
+
+    version = 2
+    await click(node.querySelector<HTMLButtonElement>('.dshpa-header-actions button')!)
+    expect(node.querySelector('.dshpa-artifact-preview')).toBeNull()
+    expect(node.textContent).toContain('Version 2')
+  })
+
   it('filters tasks by outcome and guides the first project', async () => {
     const alpha = task('alpha', { outcome: 'Draft the launch note' })
     const beta = task('beta', { outcome: 'Review the budget' })
@@ -998,6 +1026,59 @@ describe('native Inbox client', () => {
     await expect(port({ type: 'tasks_page', cursor: 'cursor-1' })).rejects.toThrow('Inbox transport unavailable')
     await expect(port({ type: 'snapshot' })).rejects.toThrow('Inbox transport unavailable')
     await expect(port({ type: 'tasks_page', cursor: 'cursor-1' })).resolves.toEqual(page)
+  })
+
+  it('rejects malformed snapshot contents at the native transport boundary', async () => {
+    const good = { ok: true as const, kind: 'snapshot' as const, snapshot: snapshot() }
+    const call = vi.fn(async () => ({ ok: true as const, value: good as unknown }))
+    call.mockResolvedValueOnce({ ok: true, value: { ...good, snapshot: snapshot({ tasks: [{ id: 'broken' }] as never }) } })
+    call.mockResolvedValueOnce({ ok: true, value: { ...good, snapshot: snapshot({ projects: [null] as never }) } })
+    call.mockResolvedValueOnce({ ok: true, value: { ...good, snapshot: snapshot({ approvals: [{ id: 'a', taskId: 't' }] as never }) } })
+    const port = createInboxPort({ rpc: { call } })
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      await expect(port({ type: 'snapshot' })).rejects.toThrow('Inbox transport unavailable')
+    }
+    await expect(port({ type: 'snapshot' })).resolves.toEqual(good)
+  })
+
+  it('settles an interrupted submission when the panel unmounts', async () => {
+    const waiting = task('waiting', { status: 'waiting_approval' })
+    const approval = {
+      id: 'approval-unmount', taskId: waiting.id, version: 5, digest: 'b'.repeat(64), expiresAt: '2099-11-07T08:00:00.000Z',
+      kind: 'publish', accountId: 'scoped-account', resourceRef: 'resource-1', recipient: 'exact-recipient',
+      dataScope: ['approved-summary'], preview: 'Publish the verified summary.',
+    }
+    const port = vi.fn<InboxPort>(async (request, signal) => {
+      if (request.type === 'snapshot') {
+        return { ok: true, kind: 'snapshot', snapshot: snapshot({ tasks: [waiting], approvals: [approval] }) }
+      }
+      if (request.type === 'approval') {
+        return new Promise<InboxResponse>((_, reject) => {
+          signal?.addEventListener('abort', () => reject(new Error('aborted')))
+        })
+      }
+      throw new Error(`Unexpected ${request.type}`)
+    })
+    const memory = createInboxMemory()
+    const carrier = connection()
+    const node = document.createElement('div')
+    document.body.append(node)
+    const render = async () => {
+      const root = createRoot(node)
+      await act(async () => root.render(<Inbox t={t} port={port} connection={carrier.source} openSession={async () => true} memory={memory} />))
+      return root
+    }
+    const first = await render()
+    await click(button(node, 'Approve exact action'))
+    expect(node.textContent).toContain('Submitting…')
+    await act(async () => first.unmount())
+
+    const second = await render()
+    expect(node.textContent).toContain('Check the current status')
+    expect(node.textContent).not.toContain('Submitting…')
+    await act(async () => second.unmount())
+    node.remove()
+    onTestFinished(() => {})
   })
 
   it('contributes the native main and sidebar entries without installing a chat replacement', () => {
