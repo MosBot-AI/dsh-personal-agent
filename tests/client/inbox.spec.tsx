@@ -986,6 +986,20 @@ describe('native Inbox client', () => {
     await expect(port(request)).resolves.toEqual(reply)
   })
 
+  it('rejects malformed task pages and cursors at the native transport boundary', async () => {
+    const item = task('paged')
+    const page = { ok: true as const, kind: 'tasks_page' as const, tasks: [item] }
+    const call = vi.fn(async () => ({ ok: true as const, value: page }))
+    call.mockResolvedValueOnce({ ok: true, value: { ...page, tasks: [{ ...item, outcome: undefined }] } } as never)
+    call.mockResolvedValueOnce({ ok: true, value: { ...page, nextCursor: 'x'.repeat(97) } } as never)
+    call.mockResolvedValueOnce({ ok: true, value: { ok: true, kind: 'snapshot', snapshot: snapshot({ tasksCursor: 7 } as never) } } as never)
+    const port = createInboxPort({ rpc: { call } })
+    await expect(port({ type: 'tasks_page', cursor: 'cursor-1' })).rejects.toThrow('Inbox transport unavailable')
+    await expect(port({ type: 'tasks_page', cursor: 'cursor-1' })).rejects.toThrow('Inbox transport unavailable')
+    await expect(port({ type: 'snapshot' })).rejects.toThrow('Inbox transport unavailable')
+    await expect(port({ type: 'tasks_page', cursor: 'cursor-1' })).resolves.toEqual(page)
+  })
+
   it('contributes the native main and sidebar entries without installing a chat replacement', () => {
     const register = vi.fn(() => () => {})
     const localeRegister = vi.fn(() => () => {})
