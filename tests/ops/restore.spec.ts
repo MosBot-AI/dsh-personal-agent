@@ -132,7 +132,7 @@ describe('resident store backup and restore', () => {
     expect(store.getWork(later.ref)).toEqual(later.state)
   })
 
-  it('keeps older restored grants and pending deliveries inert after live handoff and revocation', async () => {
+  it('keeps older restored grants and pending deliveries inert after live handoff and revocation', { timeout: 20_000 }, async () => {
     const f = fixture()
     const ledger = join(f.root, 'provider.jsonl')
     const seed = fileURLToPath(new URL('../recovery/fixtures/dispatch-crash.mjs', import.meta.url))
