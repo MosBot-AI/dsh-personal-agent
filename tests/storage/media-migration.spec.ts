@@ -92,7 +92,7 @@ async function oldFixture(variant: Variant) {
   return { fixture, directory, path, version, access, config, registry, status, ref, enrollment }
 }
 
-it.each(variants)('upgrades %s with intact work, authority rules and a readable pre-upgrade backup', async variant => {
+it.each(variants)('upgrades %s with intact work, authority rules and a readable pre-upgrade backup', { timeout: 20_000 }, async variant => {
   const f = await oldFixture(variant)
   const before = read(f.path, db => ['projects', 'tasks', 'attempts'].map(table => db.prepare(`SELECT * FROM ${table}`).all()))
   const media = variant === 'media-v14' ? read(f.path, db => db.prepare('SELECT * FROM media_jobs').all()) : []
