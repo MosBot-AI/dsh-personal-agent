@@ -1028,6 +1028,27 @@ describe('native Inbox client', () => {
     await expect(port({ type: 'tasks_page', cursor: 'cursor-1' })).resolves.toEqual(page)
   })
 
+  it('refreshes an appended task when it is selected', async () => {
+    const recent = task('recent', { outcome: 'Recent work' })
+    const older = task('older', { outcome: 'Older work' })
+    const port = vi.fn<InboxPort>(async request => {
+      if (request.type === 'snapshot') {
+        return { ok: true, kind: 'snapshot', snapshot: snapshot({ tasks: [recent], tasksCursor: 'cursor-1' }) }
+      }
+      if (request.type === 'tasks_page') return { ok: true, kind: 'tasks_page', tasks: [older] }
+      if (request.type === 'task_inspect') {
+        expect(request.taskId).toBe('older')
+        return { ok: true, kind: 'task', task: { ...older, outcome: 'Older work updated', version: 2 } }
+      }
+      throw new Error(`Unexpected ${request.type}`)
+    })
+    const { node } = await mount(port)
+    await click(button(node, 'Load more'))
+    await click(taskButton(node, 'Older work'))
+    expect(port.mock.calls.map(([request]) => request)).toContainEqual({ type: 'task_inspect', taskId: 'older' })
+    expect(node.querySelector('.dshpa-detail-slot h2')?.textContent).toBe('Older work updated')
+  })
+
   it('rejects malformed snapshot contents at the native transport boundary', async () => {
     const good = { ok: true as const, kind: 'snapshot' as const, snapshot: snapshot() }
     const call = vi.fn(async () => ({ ok: true as const, value: good as unknown }))

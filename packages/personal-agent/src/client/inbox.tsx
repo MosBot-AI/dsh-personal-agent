@@ -214,6 +214,7 @@ export function Inbox({ t, port, connection, openSession, memory: suppliedMemory
   const [nextCursor, setNextCursor] = useState<string>()
   const [loadingMore, setLoadingMore] = useState(false)
   const focusAfterLoad = useRef<string>()
+  const inspected = useRef<{ id: string; snapshot: InboxSnapshot }>()
   const panelRef = useRef<HTMLDivElement>(null)
   const panelVisible = useRef(true)
   const [loadedKey, setLoadedKey] = useState<ConnectionSnapshot>()
@@ -330,6 +331,16 @@ export function Inbox({ t, port, connection, openSession, memory: suppliedMemory
   })
 
   useEffect(() => {
+    const id = memory.taskId
+    if (!id || snapshot === undefined || snapshot.tasks.some(task => task.id === id)) return
+    if (!extraTasks.some(task => task.id === id)) return
+    const previous = inspected.current
+    if (previous?.id === id && previous.snapshot === snapshot) return
+    inspected.current = { id, snapshot }
+    void refreshSelected(id)
+  }, [snapshot, memory.taskId, extraTasks])
+
+  useEffect(() => {
     const root = panelRef.current
     if (!root || typeof IntersectionObserver === 'undefined') return
     const observer = new IntersectionObserver(entries => {
@@ -351,6 +362,19 @@ export function Inbox({ t, port, connection, openSession, memory: suppliedMemory
       heading.current?.focus()
     }
   }, [task])
+
+  async function refreshSelected(id: string) {
+    if (!connected || connection.getSnapshot() !== connectionKey) return
+    const key = connection.getSnapshot()
+    try {
+      const result = await port({ type: 'task_inspect', taskId: id })
+      if (!mounted.current || connection.getSnapshot() !== key) return
+      if (!result.ok || result.kind !== 'task' || result.task.id !== id) return
+      setExtraTasks(previous => previous.map(item => item.id === id ? result.task : item))
+    } catch {
+      // The next refresh retries; a stale row stays visible until then.
+    }
+  }
 
   function chooseTask(id: string) {
     memory.taskId = id
