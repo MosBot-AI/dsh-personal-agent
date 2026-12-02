@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -94,6 +95,17 @@ describe('inbox task pagination', () => {
     if (!page.ok || page.kind !== 'tasks_page') throw new Error(JSON.stringify(page))
     expect(page.tasks.map(task => task.id).sort()).toEqual([...remaining].sort())
     expect(page.nextCursor).toBeUndefined()
+  })
+
+  it('reads one task by id with the owner scope', async () => {
+    const { call } = fixture()
+    const [id] = await createTasks(input => call(input), 1)
+    const inspected = await call({ type: 'task_inspect', taskId: id })
+    expect(inspected.ok, JSON.stringify(inspected)).toBe(true)
+    if (!inspected.ok || inspected.kind !== 'task') throw new Error(JSON.stringify(inspected))
+    expect(inspected.task).toMatchObject({ id, projectId: project.id, sessionId: owner.sessionId })
+    expect(await call({ type: 'task_inspect', taskId: randomUUID() })).toEqual({ ok: false, code: 'not_found' })
+    expect(await call({ type: 'task_inspect', taskId: id }, 'not-a-token')).toEqual({ ok: false, code: 'permission_denied' })
   })
 
   it('rejects malformed cursors and other owners', async () => {

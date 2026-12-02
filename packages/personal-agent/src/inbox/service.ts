@@ -75,6 +75,7 @@ const answerBodySchema = z.strictObject({ kind: z.literal('inbox-answer'), ...an
 const requestSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('snapshot') }),
   z.strictObject({ type: z.literal('tasks_page'), cursor: nonEmptyTextSchema.max(96) }),
+  z.strictObject({ type: z.literal('task_inspect'), taskId: taskIdSchema }),
   z.strictObject({ type: z.literal('mobile_devices') }),
   z.strictObject({ type: z.literal('mobile_pair'), label: nonEmptyTextSchema.max(80) }),
   z.strictObject({ type: z.literal('mobile_revoke'), deviceId: deviceIdSchema }),
@@ -325,6 +326,18 @@ export function createInboxService(options: InboxServiceOptions) {
     } }
   }
 
+  async function inspectTask(ownerToken: unknown, request: { readonly taskId: string }): Promise<InboxResponse> {
+    const owner = identity.resolveOwner(ownerToken)
+    if (!owner) return failure('permission_denied')
+    const state = store.getWork(refFor(owner, taskIdSchema.parse(request.taskId)))
+    if (!state) return failure('not_found')
+    const usage = options.inspectUsage?.(owner)
+    const latest = usage?.progress.find(item => item.taskId === state.task.id)
+    return { ok: true, kind: 'task', task: projectTask(owner, state,
+      latest?.attemptId === state.attempt.id && latest.generation === state.task.generation
+        ? { summary: latest.summary, at: latest.at } : undefined) }
+  }
+
   async function tasksPage(ownerToken: unknown, request: { readonly cursor: string }): Promise<InboxResponse> {
     const owner = identity.resolveOwner(ownerToken)
     if (!owner) return failure('permission_denied')
@@ -432,6 +445,7 @@ export function createInboxService(options: InboxServiceOptions) {
       switch (request.type) {
         case 'snapshot': return await snapshot(ownerToken)
         case 'tasks_page': return await tasksPage(ownerToken, request)
+        case 'task_inspect': return await inspectTask(ownerToken, request)
         case 'mobile_devices':
           return options.mobile ? {
             ok: true, kind: 'mobile_devices', devices: options.mobile.devices.list(), available: options.mobile.available(),

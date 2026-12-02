@@ -197,6 +197,7 @@ function isInboxResponse(value: unknown): value is InboxResponse {
       && Array.isArray(raw.artifacts) && Array.isArray(raw.deliveries) && typeof raw.projectId === 'string'
     return Array.isArray(value.tasks) && value.tasks.length <= 64 && value.tasks.every(task) && cursor(value.nextCursor)
   }
+  if (value.kind === 'task') return isTaskShape(value.task)
   if (value.kind === 'updated') {
     return (value.taskId === undefined || typeof value.taskId === 'string')
       && (value.projectId === undefined || typeof value.projectId === 'string')

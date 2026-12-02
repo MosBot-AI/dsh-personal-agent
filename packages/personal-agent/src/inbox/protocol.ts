@@ -193,6 +193,7 @@ export type InboxRequest =
   | SkillRequestInput
   | { type: 'snapshot' }
   | { type: 'tasks_page'; cursor: string }
+  | { type: 'task_inspect'; taskId: string }
   | { type: 'mobile_devices' }
   | { type: 'mobile_pair'; label: string }
   | { type: 'mobile_revoke'; deviceId: string }
@@ -254,6 +255,7 @@ export type InboxResponse =
   | SkillResponse
   | { ok: true; kind: 'snapshot'; snapshot: InboxSnapshot }
   | { ok: true; kind: 'tasks_page'; tasks: readonly InboxTask[]; nextCursor?: string }
+  | { ok: true; kind: 'task'; task: InboxTask }
   | { ok: true; kind: 'mobile_devices'; available: boolean; devices: readonly MobileDeviceSummary[] }
   | { ok: true; kind: 'mobile_pair'; pairingCode: string; expiresAt: string; origin: string }
   | { ok: true; kind: 'updated'; taskId?: string; projectId?: string }
