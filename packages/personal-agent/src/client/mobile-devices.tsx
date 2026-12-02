@@ -47,7 +47,9 @@ export function MobileDevices({ port, t }: { port: InboxPort; t: Translate }) {
 
   useEffect(() => {
     if (!pairing) return
-    const timer = setTimeout(() => setPairing(undefined), Math.max(0, Date.parse(pairing.expiresAt) - Date.now()))
+    // Clamp to the largest delay a timer accepts; a far-future expiry must not fire immediately.
+    const delay = Math.min(2_147_483_647, Math.max(0, Date.parse(pairing.expiresAt) - Date.now()))
+    const timer = setTimeout(() => setPairing(undefined), delay)
     return () => clearTimeout(timer)
   }, [pairing])
 
