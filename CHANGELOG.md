@@ -48,7 +48,7 @@ Notable changes are recorded here using [Keep a Changelog](https://keepachangelo
 - Return from a task detail to its list row, restoring keyboard focus to that row.
 - Preselect the only available project and conversation when opening a new task.
 - Give the plugin a Personal Agent title, description and icon in the plugin inventory, in English and Chinese.
-- Stop polling the inbox while the Today panel is hidden and refresh once it becomes visible again.
+- Stop polling the inbox while the Today panel is hidden or switched behind another panel, and refresh once it becomes visible again.
 - Add a standalone Vue client demo for shared task pagination and the existing DSH mobile APIs.
 - Allow owners to opt in to a local semantic ranker for natural-language knowledge search with revision-checked source excerpts.
 - Prepare a dedicated packaged alpha profile and record opt-in owner trial observations and incidents locally.

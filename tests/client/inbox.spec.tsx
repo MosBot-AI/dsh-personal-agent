@@ -760,6 +760,41 @@ describe('native Inbox client', () => {
     expect(node.textContent).toContain('Personal Agent')
   })
 
+  it('stops polling while the panel is switched away and refreshes when it returns', async () => {
+    const reads: number[] = []
+    let notify: ((entries: { isIntersecting: boolean }[]) => void) | undefined
+    const observed: Element[] = []
+    class FakeObserver {
+      constructor(callback: (entries: { isIntersecting: boolean }[]) => void) { notify = callback }
+      observe(element: Element) { observed.push(element) }
+      disconnect() { observed.length = 0 }
+    }
+    const previous = globalThis.IntersectionObserver
+    Object.assign(globalThis, { IntersectionObserver: FakeObserver })
+    onTestFinished(() => {
+      Object.assign(globalThis, { IntersectionObserver: previous })
+    })
+    const port = vi.fn<InboxPort>(async request => {
+      if (request.type === 'snapshot') {
+        reads.push(Date.now())
+        return { ok: true, kind: 'snapshot', snapshot: snapshot() }
+      }
+      throw new Error(`Unexpected ${request.type}`)
+    })
+    vi.useFakeTimers()
+    onTestFinished(() => { vi.useRealTimers() })
+    const { node } = await mount(port)
+    expect(observed).toEqual([node.querySelector('.dshpa-inbox')])
+    expect(reads).toHaveLength(1)
+
+    await act(async () => { notify?.([{ isIntersecting: false }]) })
+    await act(async () => { vi.advanceTimersByTime(9_000) })
+    expect(reads).toHaveLength(1)
+
+    await act(async () => { notify?.([{ isIntersecting: true }]) })
+    expect(reads).toHaveLength(2)
+  })
+
   it('reports an unreadable snapshot instead of claiming to load', async () => {
     const port = vi.fn<InboxPort>(async request => {
       if (request.type === 'snapshot') return { ok: false, code: 'resource_unavailable' }
