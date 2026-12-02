@@ -7,6 +7,7 @@ type Pairing = Extract<InboxResponse, { kind: 'mobile_pair' }>
 export function MobileDevices({ port, t }: { port: InboxPort; t: Translate }) {
   const [devices, setDevices] = useState<readonly MobileDeviceSummary[]>([])
   const [available, setAvailable] = useState(false)
+  const [loaded, setLoaded] = useState(false)
   const [label, setLabel] = useState('')
   const [pairing, setPairing] = useState<Pairing>()
   const [busy, setBusy] = useState(false)
@@ -30,6 +31,7 @@ export function MobileDevices({ port, t }: { port: InboxPort; t: Translate }) {
       if (!list.ok || list.kind !== 'mobile_devices') throw new Error()
       setDevices(list.devices)
       setAvailable(list.available)
+      setLoaded(true)
     } catch {
       if (!controller.signal.aborted) setFailed(true)
     } finally {
@@ -59,10 +61,10 @@ export function MobileDevices({ port, t }: { port: InboxPort; t: Translate }) {
     void run({ type: 'mobile_pair', label: label.trim() })
   }
 
-  return <section className="dshpa-section" aria-label={t('mobile.title')}>
+  return <section className="dshpa-section dshpa-knowledge" aria-label={t('mobile.title')}>
     <h2>{t('mobile.title')}</h2>
     <button type="button" disabled={busy} onClick={() => { void run({ type: 'mobile_devices' }) }}>{t('action.refresh')}</button>
-    {!available && !busy && <p role="status">{t('mobile.unavailable')}</p>}
+    {loaded && !available && !busy && <p role="status">{t('mobile.unavailable')}</p>}
     {failed && <p role="status">{t('mobile.failed')}</p>}
     <form onSubmit={pair}>
       <label>{t('mobile.name')}<input maxLength={80} required value={label} onChange={event => setLabel(event.target.value)} /></label>

@@ -258,7 +258,8 @@ export function ReviewedSkills({ projects, tasks, port, t, current, chooseTask }
 }) {
   const [open, setOpen] = useState(false)
   const [projectId, setProjectId] = useState('')
-  return <details onToggle={event => setOpen(event.currentTarget.open)}>
+  return <details className="dshpa-card dshpa-section dshpa-knowledge"
+    onToggle={event => setOpen(event.currentTarget.open)}>
     <summary>{t('skills.title')}</summary>
     <label>{t('skills.project')} <select value={projectId} onChange={event => setProjectId(event.currentTarget.value)}>
       <option value="">{t('skills.project')}</option>

@@ -89,6 +89,20 @@ describe('mobile access panel', () => {
     expect(node.textContent).not.toContain(code)
   })
 
+  it('does not claim the listener is unavailable before the first read', async () => {
+    let settle: ((response: InboxResponse) => void) | undefined
+    const port: InboxPort = async request => {
+      if (request.type === 'mobile_devices') {
+        return new Promise<InboxResponse>(resolve => { settle = resolve })
+      }
+      throw new Error(`Unexpected ${request.type}`)
+    }
+    const node = await mount(port)
+    expect(node.textContent).not.toContain('The mobile listener is unavailable.')
+    await act(async () => settle?.({ ok: true, kind: 'mobile_devices', available: false, devices: [] }))
+    expect(node.textContent).toContain('The mobile listener is unavailable.')
+  })
+
   it('reports an unavailable listener', async () => {
     const node = await mount(devicesPort([], () => ({ ok: true, kind: 'mobile_devices', available: true, devices: [] }), false))
     expect(node.textContent).toContain('The mobile listener is unavailable.')
